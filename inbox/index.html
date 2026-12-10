@@ -68,7 +68,9 @@ const visible = (t) => t.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad
 
 // his session arrives after #, which no server is sent, and is kept on this device only
 if (location.hash.startsWith("#session=")) {
-  localStorage.setItem("ref4ree-session", location.hash.slice(9));
+  const taken = inbox.takeSession(location.hash, localStorage.getItem("ref4ree-signin"));
+  if (taken) localStorage.setItem("ref4ree-session", taken);
+  localStorage.removeItem("ref4ree-signin");
   history.replaceState(null, "", location.pathname + location.search);
 }
 const session = localStorage.getItem("ref4ree-session");
@@ -182,7 +184,11 @@ function count() {
   $("approveGo").textContent = n ? `Approve ${n} ticked` : "Approve ticked";
 }
 
-$("signinGo").onclick = () => { location.href = SERVICE + "/signin?then=inbox"; };
+$("signinGo").onclick = () => {
+  const mark = inbox.newMark();
+  localStorage.setItem("ref4ree-signin", mark);
+  location.href = SERVICE + "/signin?then=inbox&ps=" + mark;
+};
 $("setupGo").onclick = setUp;
 $("approveGo").onclick = async () => {
   try {
