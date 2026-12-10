@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0B0B0B">
+<title>Ref4ree Inbox</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0B0B0B;color:#F4F4F2;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;-webkit-text-size-adjust:100%}
+h1,h2,p{margin:0}
+.wrap{max-width:720px;margin:0 auto;padding:28px 20px 56px;display:flex;flex-direction:column;gap:20px}
+h1{font-size:32px;font-weight:900;letter-spacing:-0.02em}
+.intro{color:#A8A8A4}
+section{background:#161616;border:1px solid #262626;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+section[hidden]{display:none}
+.label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#A8A8A4}
+.item{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start}
+.item input{width:22px;height:22px;margin-top:4px}
+.item h2{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.meta{font-size:13px;color:#A8A8A4}
+pre{margin:0;max-height:360px;overflow:auto;background:#0E0E0E;border:1px solid #262626;border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre span{display:block}.add{color:#7EE787}.del{color:#FF8A7A}.head{color:#8AB4F8}
+blockquote{margin:0;padding:8px 12px;border-left:3px solid #5A4316;white-space:pre-wrap}
+button{font:inherit;font-weight:800;border:0;border-radius:10px;padding:14px 18px;background:#FFB020;color:#0B0B0B;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.result{font-weight:600}.ok{color:#7EE787}.bad{color:#FF8A7A}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Your approvals</h1>
+  <p class="intro">What your builders wait for you to approve. Tick what you approve and confirm once with your face, fingerprint or PIN. Your builders carry on by themselves.</p>
+
+  <section id="signin" hidden>
+    <h2>Sign in</h2>
+    <p>Sign in with the GitHub account your Ref4ree is on.</p>
+    <button id="signinGo">Sign in with GitHub</button>
+  </section>
+
+  <section id="setup" hidden>
+    <h2>Set up this device to read your approvals</h2>
+    <p>Your computers seal what they send you so that only your own devices can read it; Pathion cannot. This device makes its own reading key, kept only here, and you confirm it once.</p>
+    <button id="setupGo">Set up this device</button>
+    <p id="setupResult" class="result"></p>
+  </section>
+
+  <section id="list" hidden>
+    <p class="label" id="count"></p>
+    <div id="items" style="display:flex;flex-direction:column;gap:22px"></div>
+    <button id="approveGo" disabled>Approve ticked</button>
+    <p id="approveResult" class="result"></p>
+  </section>
+</div>
+<script type="module">
+import * as inbox from "./inbox.js";
+
+// the service is Pathion's, always; a page opened from this computer itself (a test) may name a local one
+const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+const SERVICE = (local && new URLSearchParams(location.search).get("service")) || inbox.SERVICE;
+const $ = (id) => document.getElementById(id);
+const say = (id, text, good) => { $(id).textContent = text; $(id).className = "result " + (good ? "ok" : "bad"); };
+const visible = (t) => t.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b-\u200f\u2028-\u202f\u205f-\u206f\ufeff\ufff9-\ufffb]/g,
+  (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+
+// his session arrives after #, which no server is sent, and is kept on this device only
+if (location.hash.startsWith("#session=")) {
+  localStorage.setItem("ref4ree-session", location.hash.slice(9));
+  history.replaceState(null, "", location.pathname + location.search);
+}
+const session = localStorage.getItem("ref4ree-session");
+const call = (path, body) => fetch(SERVICE + path, { method: body ? "POST" : "GET",
+  headers: { Authorization: "Bearer " + session, ...(body ? { "Content-Type": "application/json" } : {}) },
+  body: body ? JSON.stringify(body) : undefined });
+
+// this device's reading key, kept in the browser; its private half can never be taken out of it
+function store() {
+  return new Promise((ok, fail) => {
+    const r = indexedDB.open("ref4ree-inbox", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("keys");
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+}
+async function kept(name, value) {
+  const db = await store();
+  return new Promise((ok, fail) => {
+    const t = db.transaction("keys", value === undefined ? "readonly" : "readwrite").objectStore("keys");
+    const r = value === undefined ? t.get(name) : t.put(value, name);
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+}
+
+async function touch(challenge) {
+  const g = await navigator.credentials.get({ publicKey: { rpId: location.hostname, challenge, userVerification: "required" } });
+  return { authData: inbox.b64(g.response.authenticatorData), clientData: inbox.b64(g.response.clientDataJSON), signature: inbox.b64(g.response.signature) };
+}
+
+async function setUp() {
+  try {
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+    const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+    const proof = await touch(await crypto.subtle.digest("SHA-256", await inbox.readingKeyText(spki)));
+    const r = await call("/inbox/keys", { device_key: inbox.b64(spki), proof: JSON.stringify(proof) });
+    if (!r.ok) throw new Error("the service answered " + r.status);
+    await kept("reader", { privateKey: pair.privateKey, spki });
+    say("setupResult", "This device is set up. What your computers send from now on is sealed for it too.", true);
+    show();
+  } catch (e) { say("setupResult", "Not set up: " + e.message, false); }
+}
+
+function changes(oldLines, newLines) {
+  const n = oldLines.length, m = newLines.length, same = [];
+  for (let i = 0; i <= n; i++) same.push(new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    same[i][j] = oldLines[i] === newLines[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && oldLines[i] === newLines[j]) { out.push(["same", newLines[j]]); i++; j++; }
+    else if (j < m && (i === n || same[i][j + 1] >= same[i + 1][j])) { out.push(["add", newLines[j]]); j++; }
+    else { out.push(["del", oldLines[i]]); i++; }
+  }
+  return out;
+}
+function lines(rows) {
+  const pre = document.createElement("pre");
+  for (const [kind, text] of rows) { const s = document.createElement("span"); if (kind) s.className = kind; s.textContent = visible(text); pre.appendChild(s); }
+  return pre;
+}
+function shown(what) {
+  const box = document.createElement("div"); box.style.cssText = "display:flex;flex-direction:column;gap:8px;min-width:0";
+  const title = document.createElement("h2");
+  title.textContent = what.purpose === "excuse" ? "Accept this excuse: " + visible(what.key.replace("declaration:", ""))
+    : what.new === null ? "Remove the file " + visible(what.key) : "Change the protected file " + visible(what.key);
+  box.appendChild(title);
+  if (what.words !== undefined) {
+    const q = document.createElement("blockquote"); q.textContent = visible(what.words); box.appendChild(q);
+    if (typeof what.change === "string" && what.change.trim()) {
+      box.appendChild(lines(what.change.split("\n").map((l) => [/^(diff --git|index |--- |\+\+\+ |@@)/.test(l) ? "head" : l[0] === "+" ? "add" : l[0] === "-" ? "del" : "", l])));
+    }
+  } else if (what.new !== null) {
+    const now = new TextDecoder().decode(inbox.unb64(what.new));
+    box.appendChild(lines(changes(what.old.split("\n"), now.split("\n")).map(([k, t]) => [k === "same" ? "" : k, (k === "add" ? "+ " : k === "del" ? "- " : "  ") + t])));
+  }
+  return box;
+}
+
+let opened = [];
+async function show() {
+  $("signin").hidden = !!session;
+  if (!session) return;
+  const reader = await kept("reader");
+  $("setup").hidden = !!reader;
+  if (!reader) return;
+  const r = await call("/inbox");
+  if (r.status === 401) { localStorage.removeItem("ref4ree-session"); location.reload(); return; }
+  const { items } = await r.json();
+  opened = [];
+  $("items").replaceChildren();
+  for (const item of items) {
+    let what = null;
+    try { what = await inbox.openItem(item.sealed, reader.privateKey, reader.spki); } catch (e) { what = null; }
+    const row = document.createElement("label"); row.className = "item";
+    const tick = document.createElement("input"); tick.type = "checkbox";
+    const right = document.createElement("div"); right.style.cssText = "display:flex;flex-direction:column;gap:8px;min-width:0";
+    const meta = document.createElement("p"); meta.className = "meta";
+    meta.textContent = (what ? visible(what.project) + " \u00b7 " : "") + "from " + visible(item.computer || "a computer") + " \u00b7 " + new Date(item.created_at * 1000).toLocaleString();
+    if (what) { right.appendChild(shown(what)); opened.push({ what, tick }); }
+    else { tick.disabled = true; const p = document.createElement("p"); p.textContent = "This was sealed before this device was set up, or was altered. Open it on another of your devices."; right.appendChild(p); }
+    right.appendChild(meta); row.append(tick, right); $("items").appendChild(row);
+    tick.onchange = count;
+  }
+  $("list").hidden = false;
+  $("count").textContent = items.length ? items.length + " waiting for you" : "Nothing is waiting for you";
+  count();
+}
+function count() {
+  const n = opened.filter((o) => o.tick.checked).length;
+  $("approveGo").disabled = !n;
+  $("approveGo").textContent = n ? `Approve ${n} ticked` : "Approve ticked";
+}
+
+$("signinGo").onclick = () => { location.href = SERVICE + "/signin?then=inbox"; };
+$("setupGo").onclick = setUp;
+$("approveGo").onclick = async () => {
+  try {
+    const list = await inbox.listOf(opened.filter((o) => o.tick.checked).map((o) => o.what));
+    const assertion = await touch(await crypto.subtle.digest("SHA-256", list.text));
+    const r = await call("/inbox/approve", { approvals: inbox.codes(list, assertion) });
+    if (!r.ok) throw new Error("the service answered " + r.status);
+    say("approveResult", `Approved ${list.items.length}. Your builders carry on by themselves.`, true);
+    show();
+  } catch (e) { say("approveResult", "Not approved: " + e.message, false); }
+};
+show();
+</script>
+</body>
+</html>
