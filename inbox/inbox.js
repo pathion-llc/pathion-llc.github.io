@@ -82,3 +82,18 @@ export function codes(list, assertion) {
   const lines = list.items.map((i) => i.line);
   return list.items.map((i) => ({ number: i.what.number, code: JSON.stringify({ key: i.what.key, h: i.h, list: lines, ...assertion }) }));
 }
+
+// The session the service handed back after #, taken only if it carries the mark this page made when it sent him to
+// sign in: a link carrying someone else's session cannot sign this device in as them.
+export function takeSession(hash, mark) {
+  const got = new URLSearchParams(hash.replace(/^#/, ""));
+  const session = got.get("session");
+  if (!session || !mark || got.get("ps") !== mark || !/^[A-Za-z0-9_-]{20,100}$/.test(session)) return null;
+  return session;
+}
+
+export function newMark() {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
