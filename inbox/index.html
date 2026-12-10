@@ -6,55 +6,95 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0B0B0B">
-<title>Ref4ree Inbox</title>
+<title>Ref4ree Approvals</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:#0B0B0B;color:#F4F4F2;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;-webkit-text-size-adjust:100%}
 h1,h2,p{margin:0}
-.wrap{max-width:720px;margin:0 auto;padding:28px 20px 56px;display:flex;flex-direction:column;gap:20px}
-h1{font-size:32px;font-weight:900;letter-spacing:-0.02em}
-.intro{color:#A8A8A4}
-section{background:#161616;border:1px solid #262626;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0}
-section[hidden]{display:none}
+.wrap{max-width:680px;margin:0 auto}
+header{border-bottom:1px solid #262626}
+.hd{padding:16px 20px;display:flex;align-items:center;gap:14px}
+.logo{line-height:0;flex:0 0 auto}.logo img{height:32px;width:auto;display:block}
+.divider{width:1px;height:22px;background:#333333;flex:0 0 auto;margin-top:6px}
+.where{margin-top:6px;font-size:16px;font-weight:700;white-space:nowrap}
+.sealed{margin-left:auto;margin-top:6px;display:flex;align-items:center;gap:7px;font-size:12px;color:#A8A8A4;white-space:nowrap}
+main{padding:28px 20px 56px;display:flex;flex-direction:column;gap:24px}
+.top{display:flex;flex-direction:column;gap:10px}
+h1{font-size:34px;font-weight:900;line-height:1.1;letter-spacing:-0.02em}
+.intro{font-size:16px;color:#A8A8A4;max-width:560px}
+section{background:#161616;border:1px solid #262626;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;min-width:0}
+section.next{border-color:#5A4316}
+section[hidden],button[hidden]{display:none}
 .label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#A8A8A4}
-.item{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start}
-.item input{width:22px;height:22px;margin-top:4px}
-.item h2{font-size:17px;font-weight:700;overflow-wrap:anywhere}
-.meta{font-size:13px;color:#A8A8A4}
-pre{margin:0;max-height:360px;overflow:auto;background:#0E0E0E;border:1px solid #262626;border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-pre span{display:block}.add{color:#7EE787}.del{color:#FF8A7A}.head{color:#8AB4F8}
-blockquote{margin:0;padding:8px 12px;border-left:3px solid #5A4316;white-space:pre-wrap}
-button{font:inherit;font-weight:800;border:0;border-radius:10px;padding:14px 18px;background:#FFB020;color:#0B0B0B;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}
-.result{font-weight:600}.ok{color:#7EE787}.bad{color:#FF8A7A}
+h2{font-size:18px;font-weight:700}
+section p{font-size:15px;color:#D6D6D2}
+.empty{align-items:center;text-align:center;padding:36px 22px}
+.empty img{height:56px;width:auto}
+.empty p{color:#A8A8A4;max-width:420px}
+.item{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;padding-top:14px;border-top:1px solid #262626}
+.item:first-child{border-top:0;padding-top:0}
+.item input{width:22px;height:22px;margin-top:3px;accent-color:#FFB020}
+.item h2{font-size:17px;overflow-wrap:anywhere}
+.meta{font-size:13px !important;color:#A8A8A4 !important}
+blockquote{margin:0;padding:14px 16px;background:#0B0B0B;border:1px solid #262626;border-left:3px solid #FFB020;border-radius:8px;font-size:16px;color:#F4F4F2;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{margin:0;padding:10px 0;background:#0B0B0B;border:1px solid #262626;border-radius:8px;max-height:50vh;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre span{display:block;min-height:1.5em;padding:0 12px}
+.add{background:#132A1B;color:#BFF0CF}.del{background:#331A17;color:#F6C3BA}.head{color:#9A9A95}
+button{font:inherit;width:100%;min-height:54px;border:0;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:700;background:#FFFFFF;color:#0B0B0B}
+button:disabled{background:#2A2A2A;color:#6E6E6A;cursor:default}
+.result{font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.result:empty{display:none}
+.ok{color:#62D394}.bad{color:#FF8A7A}
+footer{border-top:1px solid #262626;padding-top:20px;display:flex;align-items:flex-start;gap:12px;font-size:13px;color:#A8A8A4;line-height:1.5}
+footer img{height:28px;width:auto;flex:0 0 auto;opacity:.9}
+footer b{color:#D6D6D2;font-weight:600}
+@media (max-width:480px){h1{font-size:28px}.sealed{display:none}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Your approvals</h1>
-  <p class="intro">What your builders wait for you to approve. Tick what you approve and confirm once with your face, fingerprint or PIN. Your builders carry on by themselves.</p>
+<header><div class="wrap hd">
+  <span class="logo"><img src="logo.png" alt="Ref4ree"></span>
+  <div class="divider" aria-hidden="true"></div>
+  <div class="where">Approvals</div>
+  <div class="sealed"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A8A8A4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 018 0v4"></path></svg><span>Sealed for your devices only</span></div>
+</div></header>
+<main class="wrap">
+  <div class="top">
+    <h1>Your approvals</h1>
+    <p class="intro">What your builders are waiting for you to approve. Tick what you approve and confirm once with your face, fingerprint or PIN. Your builders carry on by themselves.</p>
+  </div>
 
-  <section id="signin" hidden>
+  <section id="signin" class="next" hidden>
     <h2>Sign in</h2>
     <p>Sign in with the GitHub account your Ref4ree is on.</p>
     <button id="signinGo">Sign in with GitHub</button>
   </section>
 
-  <section id="setup" hidden>
-    <h2>Set up this device to read your approvals</h2>
-    <p>Your computers seal what they send you so that only your own devices can read it; Pathion cannot. This device makes its own reading key, kept only here, and you confirm it once.</p>
+  <section id="setup" class="next" hidden>
+    <h2>Set up this device</h2>
+    <p>Your computers seal what they send you so that only your own devices can read it. Pathion cannot. This device makes its own reading key, kept only here, and you confirm it once.</p>
     <button id="setupGo">Set up this device</button>
     <p id="setupResult" class="result"></p>
   </section>
 
+  <section id="empty" class="empty" hidden>
+    <img src="icon.png" alt="">
+    <h2>Nothing is waiting for you</h2>
+    <p>When a builder needs your yes, it appears here. Your builders keep working on everything else.</p>
+  </section>
+
   <section id="list" hidden>
     <p class="label" id="count"></p>
-    <div id="items" style="display:flex;flex-direction:column;gap:22px"></div>
+    <div id="items" style="display:flex;flex-direction:column;gap:14px"></div>
     <button id="approveGo" disabled>Approve ticked</button>
-    <p id="approveResult" class="result"></p>
   </section>
-</div>
+  <p id="approveResult" class="result"></p>
+
+  <footer><img src="icon.png" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. What your computers send here is sealed so only your own devices can read it.<br>Built by Pathion LLC</span></footer>
+</main>
 <script type="module">
 import * as inbox from "./inbox.js";
 
@@ -174,8 +214,9 @@ async function show() {
     right.appendChild(meta); row.append(tick, right); $("items").appendChild(row);
     tick.onchange = count;
   }
-  $("list").hidden = false;
-  $("count").textContent = items.length ? items.length + " waiting for you" : "Nothing is waiting for you";
+  $("empty").hidden = items.length > 0;
+  $("list").hidden = items.length === 0;
+  $("count").textContent = items.length + " waiting for you";
   count();
 }
 function count() {
