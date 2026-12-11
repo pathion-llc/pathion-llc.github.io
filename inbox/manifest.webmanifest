@@ -1,0 +1,14 @@
+{
+  "name": "Ref4ree Approvals",
+  "short_name": "Ref4ree",
+  "description": "What your builders are waiting for you to approve.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B0B0B",
+  "theme_color": "#0B0B0B",
+  "icons": [
+    { "src": "home-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "home-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
