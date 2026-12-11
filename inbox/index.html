@@ -48,6 +48,8 @@ blockquote{margin:0;padding:14px 16px;background:#0B0B0B;border:1px solid #26262
 pre{margin:0;padding:10px 0;background:#0B0B0B;border:1px solid #262626;border-radius:8px;max-height:50vh;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 pre span{display:block;min-height:1.5em;padding:0 12px}
 .add{background:#132A1B;color:#BFF0CF}.del{background:#331A17;color:#F6C3BA}.head{color:#9A9A95}
+.gap{color:#9A9A95;font-style:italic}.change{display:flex;flex-direction:column;gap:8px}.changeSay{margin:0;color:#D6D6D2}
+.whole{align-self:flex-start;font:inherit;font-size:15px;background:none;border:0;padding:4px 0;color:#FFB020;text-decoration:underline;cursor:pointer}
 button{font:inherit;width:100%;min-height:54px;border:0;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:700;background:#FFFFFF;color:#0B0B0B}
 button:disabled{background:#2A2A2A;color:#6E6E6A;cursor:default}
 .result{font-size:15px;font-weight:700;overflow-wrap:anywhere}
@@ -124,6 +126,7 @@ footer b{color:#D6D6D2;font-weight:600}
 
   <footer><img src="icon.png" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. What your computers send here is sealed so only your own devices can read it.<br>Built by Pathion LLC</span></footer>
 </main>
+<script src="changes.js"></script>
 <script type="module">
 import * as inbox from "./inbox.js";
 
@@ -188,19 +191,6 @@ async function setUp() {
   } catch (e) { say("setupResult", "Not set up: " + e.message, false); }
 }
 
-function changes(oldLines, newLines) {
-  const n = oldLines.length, m = newLines.length, same = [];
-  for (let i = 0; i <= n; i++) same.push(new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
-    same[i][j] = oldLines[i] === newLines[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
-  const out = []; let i = 0, j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && oldLines[i] === newLines[j]) { out.push(["same", newLines[j]]); i++; j++; }
-    else if (j < m && (i === n || same[i][j + 1] >= same[i + 1][j])) { out.push(["add", newLines[j]]); j++; }
-    else { out.push(["del", oldLines[i]]); i++; }
-  }
-  return out;
-}
 function lines(rows) {
   const pre = document.createElement("pre");
   for (const [kind, text] of rows) { const s = document.createElement("span"); if (kind) s.className = kind; s.textContent = visible(text); pre.appendChild(s); }
@@ -219,7 +209,7 @@ function shown(what) {
     }
   } else if (what.new !== null) {
     const now = new TextDecoder().decode(inbox.unb64(what.new));
-    box.appendChild(lines(changes(what.old.split("\n"), now.split("\n")).map(([k, t]) => [k === "same" ? "" : k, (k === "add" ? "+ " : k === "del" ? "- " : "  ") + t])));
+    box.appendChild(ref4reeChanges.fileView(ref4reeChanges.fileChanges(what.old, now), visible));
   }
   return box;
 }
