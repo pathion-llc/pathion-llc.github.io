@@ -97,3 +97,11 @@ export function newMark() {
   crypto.getRandomValues(b);
   return b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+
+// What the page shows of the owner's linked computers: how many of his licence's places are used, and each computer,
+// oldest first, with when it was linked.
+export function computersShown(listed) {
+  const rows = [...listed.computers].sort((a, b) => a.created_at - b.created_at)
+    .map((c) => ({ id: c.id, name: c.name, since: "Linked " + new Date(c.created_at * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) }));
+  return { heading: `${rows.length} of ${listed.most} computers linked`, rows };
+}
