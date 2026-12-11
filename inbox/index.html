@@ -51,6 +51,10 @@ button:disabled{background:#2A2A2A;color:#6E6E6A;cursor:default}
 footer{border-top:1px solid #262626;padding-top:20px;display:flex;align-items:flex-start;gap:12px;font-size:13px;color:#A8A8A4;line-height:1.5}
 footer img{height:28px;width:auto;flex:0 0 auto;opacity:.9}
 footer b{color:#D6D6D2;font-weight:600}
+.pc{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid #262626}
+.pc:first-child{border-top:0;padding-top:0}
+.pc b{display:block;font-size:16px;overflow-wrap:anywhere}.pc span{font-size:13px;color:#A8A8A4}
+.pc button{width:auto;flex:0 0 auto;min-height:40px;padding:0 16px;background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;font-size:14px;font-weight:600}
 @media (max-width:480px){h1{font-size:28px}.sealed{display:none}}
 </style>
 </head>
@@ -92,6 +96,13 @@ footer b{color:#D6D6D2;font-weight:600}
     <button id="approveGo" disabled>Approve ticked</button>
   </section>
   <p id="approveResult" class="result"></p>
+
+  <section id="computers" hidden>
+    <p class="label" id="computersCount"></p>
+    <div id="computerRows" style="display:flex;flex-direction:column;gap:12px"></div>
+    <p class="meta">Unlinking a computer frees its place. It stops sending approvals here until it is linked again.</p>
+    <p id="unlinkResult" class="result"></p>
+  </section>
 
   <footer><img src="icon.png" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. What your computers send here is sealed so only your own devices can read it.<br>Built by Pathion LLC</span></footer>
 </main>
@@ -189,10 +200,33 @@ function shown(what) {
   return box;
 }
 
+async function computers() {
+  const r = await call("/inbox/computers");
+  if (!r.ok) return;
+  const { heading, rows } = inbox.computersShown(await r.json());
+  $("computersCount").textContent = heading;
+  $("computerRows").replaceChildren(...rows.map((c) => {
+    const row = document.createElement("div"); row.className = "pc";
+    const words = document.createElement("div"); const name = document.createElement("b"); const since = document.createElement("span");
+    name.textContent = visible(c.name); since.textContent = c.since; words.append(name, since);
+    const go = document.createElement("button"); go.textContent = "Unlink";
+    go.onclick = async () => {
+      if (!confirm("Unlink " + c.name + "? It stops sending approvals here until it is linked again.")) return;
+      const u = await call("/inbox/computers/unlink", { id: c.id });
+      const said = await u.json();
+      say("unlinkResult", u.ok ? `Unlinked ${said.unlinked}. Its place is free.` : "Not unlinked: " + said.error, u.ok);
+      show();
+    };
+    row.append(words, go); return row;
+  }));
+  $("computers").hidden = false;
+}
+
 let opened = [];
 async function show() {
   $("signin").hidden = !!session;
   if (!session) return;
+  computers();
   const reader = await kept("reader");
   $("setup").hidden = !!reader;
   if (!reader) return;
