@@ -8,7 +8,12 @@
 <meta name="theme-color" content="#0B0B0B">
 <title>Ref4ree Approvals</title>
 <link rel="icon" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" href="home-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ref4ree">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -75,6 +80,12 @@ footer b{color:#D6D6D2;font-weight:600}
     <h2>Sign in</h2>
     <p>Sign in with the GitHub account your Ref4ree is on.</p>
     <button id="signinGo">Sign in with GitHub</button>
+    <p id="signinResult" class="result"></p>
+  </section>
+
+  <section id="elsewhere" class="next" hidden>
+    <h2>You are signed in</h2>
+    <p>Go back to Ref4ree on your Home Screen. It picks up this sign-in by itself. You can close this page.</p>
   </section>
 
   <section id="setup" class="next" hidden>
@@ -97,6 +108,13 @@ footer b{color:#D6D6D2;font-weight:600}
   </section>
   <p id="approveResult" class="result"></p>
 
+  <section id="notices" hidden>
+    <p class="label">Notifications</p>
+    <p id="noticesSay"></p>
+    <button id="noticesGo" hidden></button>
+    <p id="noticesResult" class="result"></p>
+  </section>
+
   <section id="computers" hidden>
     <p class="label" id="computersCount"></p>
     <div id="computerRows" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -118,13 +136,19 @@ const visible = (t) => t.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad
   (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 
 // his session arrives after #, which no server is sent, and is kept on this device only
+let elsewhere = false;
 if (location.hash.startsWith("#session=")) {
   const taken = inbox.takeSession(location.hash, localStorage.getItem("ref4ree-signin"));
-  if (taken) localStorage.setItem("ref4ree-session", taken);
-  localStorage.removeItem("ref4ree-signin");
+  if (taken) { localStorage.setItem("ref4ree-session", taken); localStorage.removeItem("ref4ree-signin"); }
+  else elsewhere = !localStorage.getItem("ref4ree-signin");   // started in the Home Screen app, which collects it itself
   history.replaceState(null, "", location.pathname + location.search);
 }
 const session = localStorage.getItem("ref4ree-session");
+
+async function collectSignIn() {
+  if ((await inbox.collectSignIn(SERVICE, localStorage, Date.now())) === "signed-in") location.reload();
+}
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const call = (path, body) => fetch(SERVICE + path, { method: body ? "POST" : "GET",
   headers: { Authorization: "Bearer " + session, ...(body ? { "Content-Type": "application/json" } : {}) },
   body: body ? JSON.stringify(body) : undefined });
@@ -222,11 +246,54 @@ async function computers() {
   $("computers").hidden = false;
 }
 
+// Notifications on this device (docs/OWNER_LIST.md A36): the browser's own push, turned on here with one tap.
+const pushable = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function notices() {
+  let reg = null, sub = null;
+  if (pushable) {
+    try { reg = await navigator.serviceWorker.register("sw.js"); sub = await reg.pushManager.getSubscription(); } catch (e) { reg = null; }
+  }
+  const s = inbox.noticesShown({ pushable: pushable && !!reg, standalone, iphone, permission: pushable ? Notification.permission : "default", on: !!sub });
+  $("noticesSay").textContent = s.say;
+  $("noticesGo").hidden = !s.button;
+  $("noticesGo").textContent = s.button || "";
+  $("noticesGo").onclick = async () => {
+    $("noticesGo").disabled = true;
+    try {
+      if (sub) {
+        await call("/inbox/notices/off", { endpoint: sub.endpoint });
+        await sub.unsubscribe();
+        say("noticesResult", "Notifications are off for this device.", true);
+      } else {
+        if ((await Notification.requestPermission()) !== "granted") {
+          say("noticesResult", "Notifications were not allowed, so none will come to this device.", false);
+        } else {
+          const k = await call("/inbox/notices/key");
+          const key = await k.json();
+          if (!k.ok) throw new Error(key.error);
+          const made = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: inbox.fromB64u(key.key) });
+          const r = await call("/inbox/notices", made.toJSON());
+          if (!r.ok) { await made.unsubscribe(); throw new Error((await r.json()).error); }
+          say("noticesResult", "Notifications are on. You will hear from Ref4ree when a builder needs your yes.", true);
+        }
+      }
+    } catch (e) {
+      say("noticesResult", "Notifications did not change: " + e.message, false);
+    }
+    $("noticesGo").disabled = false;
+    notices();
+  };
+  $("notices").hidden = false;
+}
+
 let opened = [];
 async function show() {
-  $("signin").hidden = !!session;
+  $("elsewhere").hidden = !elsewhere;
+  $("signin").hidden = !!session || elsewhere;
   if (!session) return;
   computers();
+  notices();
   const reader = await kept("reader");
   $("setup").hidden = !!reader;
   if (!reader) return;
@@ -262,8 +329,14 @@ function count() {
 $("signinGo").onclick = () => {
   const mark = inbox.newMark();
   localStorage.setItem("ref4ree-signin", mark);
-  location.href = SERVICE + "/signin?then=inbox&ps=" + mark;
+  localStorage.setItem("ref4ree-signin-at", String(Date.now()));
+  const url = SERVICE + "/signin?then=inbox&ps=" + mark;
+  if (standalone) { window.open(url, "_blank"); say("signinResult", "Finish signing in with GitHub, then come back here.", true); }
+  else location.href = url;
 };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (session) show(); else collectSignIn(); } });
+setInterval(() => { if (!document.hidden) collectSignIn(); }, 3000);
+collectSignIn();
 $("setupGo").onclick = setUp;
 $("approveGo").onclick = async () => {
   try {
