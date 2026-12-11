@@ -105,3 +105,32 @@ export function computersShown(listed) {
     .map((c) => ({ id: c.id, name: c.name, since: "Linked " + new Date(c.created_at * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) }));
   return { heading: `${rows.length} of ${listed.most} computers linked`, rows };
 }
+
+// A sign-in this page started is also kept by the service for this page to collect by its own mark: an iPhone's Home
+// Screen app keeps its storage apart from Safari, where GitHub's sign-in comes back. store is the page's localStorage.
+// Answers "signed-in", "waiting", "expired" (the service keeps it ten minutes) or "none" (nothing to collect).
+export async function collectSignIn(service, store, nowMs) {
+  const mark = store.getItem("ref4ree-signin");
+  if (store.getItem("ref4ree-session") || !mark) return "none";
+  if (nowMs - Number(store.getItem("ref4ree-signin-at") || 0) > 11 * 60 * 1000) { store.removeItem("ref4ree-signin"); return "expired"; }
+  const r = await fetch(service + "/inbox/claim", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ps: mark }) }).catch(() => null);
+  if (r && r.ok) {
+    store.setItem("ref4ree-session", (await r.json()).session);
+    store.removeItem("ref4ree-signin");
+    return "signed-in";
+  }
+  if (r && r.status === 400) store.removeItem("ref4ree-signin");
+  return "waiting";
+}
+
+// The notices switch on this device (docs/OWNER_LIST.md A36): what it says and what its button offers.
+export function noticesShown({ pushable, standalone, iphone, permission, on }) {
+  if (!pushable && iphone && !standalone) return { say: "To get notifications on an iPhone, add Ref4ree to your Home Screen: tap the Share button, then Add to Home Screen. Then open Ref4ree from your Home Screen and turn them on there.", button: null };
+  if (!pushable) return { say: "This browser cannot show notifications. Open this page in Chrome, Edge or Safari.", button: null };
+  if (permission === "denied") return { say: "Notifications are blocked for this page. Allow them for pathion-llc.github.io in this browser's settings, then come back here.", button: null };
+  if (on) return { say: "Notifications are on for this device. They say only how many approvals are waiting, never what.", button: "Turn off notifications" };
+  return { say: "Get a notification on this device when a builder needs your yes. It says only how many are waiting, never what.", button: "Turn on notifications" };
+}
+
+export const fromB64u = (s) => unb64(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
