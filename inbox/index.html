@@ -244,7 +244,12 @@ async function notices() {
   if (pushable) {
     try { reg = await navigator.serviceWorker.register("sw.js"); sub = await reg.pushManager.getSubscription(); } catch (e) { reg = null; }
   }
-  const s = inbox.noticesShown({ pushable: pushable && !!reg, standalone, iphone, permission: pushable ? Notification.permission : "default", on: !!sub });
+  let last = null;
+  if (sub) {
+    const r = await call("/inbox/notices").catch(() => null);
+    if (r && r.ok) last = ((await r.json()).devices || []).find((d) => d.endpoint === sub.endpoint) || null;
+  }
+  const s = inbox.noticesShown({ pushable: pushable && !!reg, standalone, iphone, permission: pushable ? Notification.permission : "default", on: !!sub, last });
   $("noticesSay").textContent = s.say;
   $("noticesGo").hidden = !s.button;
   $("noticesGo").textContent = s.button || "";
