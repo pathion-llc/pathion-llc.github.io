@@ -125,7 +125,12 @@ export async function collectSignIn(service, store, nowMs) {
 }
 
 // The notices switch on this device (docs/OWNER_LIST.md A36): what it says and what its button offers.
-export function noticesShown({ pushable, standalone, iphone, permission, on }) {
+// last: what this device's push service answered to the latest notice, as the service kept it (PRESSURE_TEST 343).
+export function noticesShown({ pushable, standalone, iphone, permission, on, last }) {
+  if (on && last && last.last_at && !(last.last_status >= 200 && last.last_status < 300)) {
+    const said = last.last_status ? `answered ${last.last_status}${last.last_said ? ": " + last.last_said : ""}` : `could not be reached${last.last_said ? ": " + last.last_said : ""}`;
+    return { say: `Your last notification did not reach this device: its push service ${said.replace(/\.$/, "")}. Until this is fixed, open this page to see what is waiting.`, button: "Turn off notifications" };
+  }
   if (!pushable && iphone && !standalone) return { say: "To get notifications on an iPhone, add Ref4ree to your Home Screen: tap the Share button, then Add to Home Screen. Then open Ref4ree from your Home Screen and turn them on there.", button: null };
   if (!pushable) return { say: "This browser cannot show notifications. Open this page in Chrome, Edge or Safari.", button: null };
   if (permission === "denied") return { say: "Notifications are blocked for this page. Allow them for pathion-llc.github.io in this browser's settings, then come back here.", button: null };
