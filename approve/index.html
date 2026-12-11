@@ -45,6 +45,8 @@ pre{margin:0;padding:10px 0;background:#0B0B0B;border:1px solid #262626;border-r
 pre span{display:block;min-height:1.5em;padding:0 12px}
 .add{background:#132A1B;color:#BFF0CF}.del{background:#331A17;color:#F6C3BA}
 .head{color:#9A9A95}
+.gap{color:#9A9A95;font-style:italic}.change{display:flex;flex-direction:column;gap:8px}.changeSay{margin:0;color:#D6D6D2}
+.whole{align-self:flex-start;font:inherit;font-size:15px;background:none;border:0;padding:4px 0;color:#FFB020;text-decoration:underline;cursor:pointer}
 button{font:inherit;width:100%;min-height:54px;border:0;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:700;background:#FFFFFF;color:#0B0B0B}
 button svg{flex:0 0 auto}
 button.quiet{background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;font-weight:600;font-size:15px;min-height:48px}
@@ -137,6 +139,7 @@ footer b{color:#D6D6D2;font-weight:600}
 </div>
 <footer><img src="data:image/png;base64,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" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. Nothing private leaves your device: the only thing sent is your approval, to your builder, and it can approve nothing but what you saw here.<br>Built by Pathion LLC</span></footer>
 </main>
+<script src="../inbox/changes.js"></script>
 <script>
 "use strict";
 var WORDS = "Ref4ree test approval: this is not a real change.";
@@ -167,24 +170,6 @@ function visible(text) {
   });
 }
 
-// the changes in order, as they really are: a line moved is a line taken out and a line put in
-function changes(oldLines, newLines) {
-  var n = oldLines.length, m = newLines.length, i, j;
-  var same = [];
-  for (i = 0; i <= n; i++) { same.push(new Uint32Array(m + 1)); }
-  for (i = n - 1; i >= 0; i--) { for (j = m - 1; j >= 0; j--) {
-    same[i][j] = oldLines[i] === newLines[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
-  } }
-  var out = [];
-  i = 0; j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && oldLines[i] === newLines[j]) { out.push(["same", newLines[j]]); i++; j++; }
-    else if (j < m && (i === n || same[i][j + 1] >= same[i + 1][j])) { out.push(["add", newLines[j]]); j++; }
-    else { out.push(["del", oldLines[i]]); i++; }
-  }
-  return out;
-}
-
 // a change as Git shows it: each line marked as put in, taken out, or file and position headings
 function showChange(text) {
   var pre = document.createElement("pre");
@@ -200,15 +185,8 @@ function showChange(text) {
 }
 
 function showLines(what) {
-  var pre = document.createElement("pre");
   var newText = what.new === null ? "" : new TextDecoder().decode(unb64(what.new));
-  changes(what.old.split("\n"), newText.split("\n")).forEach(function (c) {
-    var s = document.createElement("span");
-    if (c[0] !== "same") { s.className = c[0]; }
-    s.textContent = (c[0] === "add" ? "+ " : c[0] === "del" ? "- " : "  ") + visible(c[1]);
-    pre.appendChild(s);
-  });
-  return pre;
+  return ref4reeChanges.fileView(ref4reeChanges.fileChanges(what.old, newText), visible);
 }
 
 async function realApproval(what) {
@@ -264,12 +242,12 @@ async function realApproval(what) {
       body.appendChild(note);
       h = what.new_h;
     } else {
-      note.textContent = what.new === null ? "This file is removed." : "Green lines are put in, red lines are taken out. A moved line shows as both.";
-      body.appendChild(note); body.appendChild(showLines(what));
+      if (what.new === null) { note.textContent = "This file is removed."; body.appendChild(note); }
+      body.appendChild(showLines(what));
       h = what.new === null ? "deleted" : hex(await sha(unb64(what.new)));
     }
   }
-  window.ref4reeApproval = { key: what.key, h: h, purpose: purpose, changes: changes };
+  window.ref4reeApproval = { key: what.key, h: h, purpose: purpose };
   $("yes").onclick = async function () {
     try {
       var g = await navigator.credentials.get({ publicKey: {
