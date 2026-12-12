@@ -103,7 +103,7 @@ footer b{color:#D6D6D2;font-weight:600}
   <ol class="steps" aria-label="How an approval works">
     <li><b>1</b>Read exactly what you are approving.</li>
     <li><b>2</b>Approve with your face, fingerprint or PIN.</li>
-    <li><b>3</b>Tap “Send to builder”, then tell your builder “approved”.</li>
+    <li id="step3"><b>3</b>Tap “Send to builder”, then tell your builder “approved”.</li>
   </ol>
   <p class="leave">If you did not ask for this or do not agree, close this page. Nothing happens.</p>
 </div>
@@ -247,6 +247,7 @@ async function realApproval(what) {
       h = what.new === null ? "deleted" : hex(await sha(unb64(what.new)));
     }
   }
+  if (what.box && what.carry === true) { $("step3").lastChild.textContent = "That is all. Your builder gets it and carries on by itself."; }
   window.ref4reeApproval = { key: what.key, h: h, purpose: purpose };
   $("yes").onclick = async function () {
     try {
@@ -258,7 +259,7 @@ async function realApproval(what) {
       $("realCode").value = JSON.stringify({ key: what.key, h: h, authData: b64(g.response.authenticatorData),
         clientData: b64(g.response.clientDataJSON), signature: b64(g.response.signature) });
       $("realBack").hidden = false;
-      if (what.box) { sendable(what.box); } else { say("yesResult", "Approved. Send the code below to your builder.", true); }
+      if (what.box) { sendable(what.box); if (what.carry === true) { await carry(what.box); } } else { say("yesResult", "Approved. Send the code below to your builder.", true); }
     } catch (e) { say("yesResult", "Not approved: " + e.name + ". " + e.message, false); }
   };
   $("realCopy").onclick = async function () {
@@ -271,6 +272,21 @@ async function realApproval(what) {
 // one tap sends his approval to the mailbox and copies "approved" for him to paste into the builder, whose collect
 // fetches it (PLAN.md, 2026-11-07). Only once it is sent is anything copied, so "approved" is never pasted for nothing.
 var MAILBOX = "https://ref4ree-mailbox.pathion.workers.dev";
+// opened from the pop-up on his own computer: his approval goes by itself, and his builder is already waiting for it.
+// If it cannot be sent, the button stays for him to try again.
+async function carry(box) {
+  $("realBack").hidden = true;
+  say("yesResult", "Approved. Sending it to your builder…", true);
+  try {
+    var r = await fetch(MAILBOX + "/box/" + encodeURIComponent(box), { method: "PUT", headers: { "Content-Type": "text/plain" },
+      body: $("realCode").value });
+    if (!r.ok) { throw new Error("the mailbox answered " + r.status); }
+    say("yesResult", "Approved. Your builder carries on by itself. You can close this page.", true);
+  } catch (e) {
+    $("realBack").hidden = false;
+    say("yesResult", "Approved, but not sent yet (" + e.message + "). Tap Send to builder below.", false);
+  }
+}
 function sendable(box) {
   say("yesResult", "Approved.", true);
   $("backTitle").textContent = "Send your approval to your builder";
