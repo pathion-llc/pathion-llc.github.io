@@ -52,6 +52,8 @@ pre span{display:block;min-height:1.5em;padding:0 12px}
 .whole{align-self:flex-start;font:inherit;font-size:15px;background:none;border:0;padding:4px 0;color:#FFB020;text-decoration:underline;cursor:pointer}
 button{font:inherit;width:100%;min-height:54px;border:0;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:700;background:#FFFFFF;color:#0B0B0B}
 button:disabled{background:#2A2A2A;color:#6E6E6A;cursor:default}
+button.ghost{margin-top:10px}
+button.ghost:not(:disabled){background:transparent;color:#F4F4F2;border:1px solid #4A4A46}
 .result{font-size:15px;font-weight:700;overflow-wrap:anywhere}
 .result:empty{display:none}
 .ok{color:#62D394}.bad{color:#FF8A7A}
@@ -114,6 +116,7 @@ footer b{color:#D6D6D2;font-weight:600}
     <p class="label">Notifications</p>
     <p id="noticesSay"></p>
     <button id="noticesGo" hidden></button>
+    <button id="noticesTest" class="ghost" hidden>Send a test notification</button>
     <p id="noticesResult" class="result"></p>
   </section>
 
@@ -253,6 +256,20 @@ async function notices() {
   $("noticesSay").textContent = s.say;
   $("noticesGo").hidden = !s.button;
   $("noticesGo").textContent = s.button || "";
+  $("noticesTest").hidden = !sub;
+  $("noticesTest").onclick = async () => {
+    $("noticesTest").disabled = true;
+    try {
+      const r = await call("/inbox/notices/test", {});
+      const got = await r.json();
+      if (!r.ok) throw new Error(got.error);
+      const t = inbox.testShown(got.sent, sub.endpoint, (s) => new Date(s * 1000).toLocaleTimeString());
+      say("noticesResult", t.say, t.good);
+    } catch (e) {
+      say("noticesResult", "The test was not sent: " + e.message, false);
+    }
+    $("noticesTest").disabled = false;
+  };
   $("noticesGo").onclick = async () => {
     $("noticesGo").disabled = true;
     try {
