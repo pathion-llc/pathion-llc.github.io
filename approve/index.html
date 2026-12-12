@@ -51,6 +51,7 @@ button{font:inherit;width:100%;min-height:54px;border:0;border-radius:8px;cursor
 button svg{flex:0 0 auto}
 button.quiet{background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;font-weight:600;font-size:15px;min-height:48px}
 button:disabled{background:#2A2A2A;color:#6E6E6A;cursor:default}
+button[data-asking],button[data-done]{color:#D6D6D2}
 .result{font-size:15px;font-weight:700;overflow-wrap:anywhere}
 .result:empty{display:none}
 .ok{color:#62D394}.bad{color:#FF8A7A}
@@ -140,6 +141,7 @@ footer b{color:#D6D6D2;font-weight:600}
 <footer><img src="data:image/png;base64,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" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. Nothing private leaves your device: the only thing sent is your approval, to your builder, and it can approve nothing but what you saw here.<br>Built by Pathion LLC</span></footer>
 </main>
 <script src="../inbox/changes.js"></script>
+<script src="../inbox/once.js"></script>
 <script>
 "use strict";
 var WORDS = "Ref4ree test approval: this is not a real change.";
@@ -249,7 +251,8 @@ async function realApproval(what) {
   }
   if (what.box && what.carry === true) { $("step3").lastChild.textContent = "That is all. Your builder gets it and carries on by itself."; }
   window.ref4reeApproval = { key: what.key, h: h, purpose: purpose };
-  $("yes").onclick = async function () {
+  $("yes").onclick = ref4reeOnce($("yes"), "Approved", async function (done) {
+    $("yesResult").textContent = "";
     try {
       var g = await navigator.credentials.get({ publicKey: {
         rpId: location.hostname,
@@ -258,10 +261,11 @@ async function realApproval(what) {
       } });
       $("realCode").value = JSON.stringify({ key: what.key, h: h, authData: b64(g.response.authenticatorData),
         clientData: b64(g.response.clientDataJSON), signature: b64(g.response.signature) });
+      done();
       $("realBack").hidden = false;
       if (what.box) { sendable(what.box); if (what.carry === true) { await carry(what.box); } } else { say("yesResult", "Approved. Send the code below to your builder.", true); }
     } catch (e) { say("yesResult", "Not approved: " + e.name + ". " + e.message, false); }
-  };
+  });
   $("realCopy").onclick = async function () {
     $("realCode").hidden = false;
     try { await navigator.clipboard.writeText($("realCode").value); $("realCopy").textContent = "Copied. Paste it into your builder"; }
@@ -366,7 +370,7 @@ function testPage() {
   $("test").hidden = false;
   $("words").textContent = WORDS;
   if (load()) { $("approve").disabled = false; say("setupResult", "This device is already set up.", true); }
-  $("setup").onclick = async function () {
+  $("setup").onclick = ref4reeOnce($("setup"), "Set up", async function (done) {
     try {
       var c = await navigator.credentials.create({ publicKey: {
         rp: { id: location.hostname, name: "Ref4ree" },
@@ -379,11 +383,12 @@ function testPage() {
       var spki = c.response.getPublicKey && c.response.getPublicKey();
       if (!spki) { say("setupResult", "This browser could not give the public key. Try another browser.", false); return; }
       save({ id: url64(c.rawId), publicKey: b64(spki) });
+      done();
       $("approve").disabled = false;
       say("setupResult", "Set up. Now approve the test below.", true);
     } catch (e) { say("setupResult", "Not set up: " + e.name + ". " + e.message, false); }
-  };
-  $("approve").onclick = async function () {
+  });
+  $("approve").onclick = ref4reeOnce($("approve"), "Approved", async function (done) {
     var key = load();
     try {
       var g = await navigator.credentials.get({ publicKey: {
@@ -394,13 +399,14 @@ function testPage() {
       } });
       var a = { authData: g.response.authenticatorData, clientData: g.response.clientDataJSON, signature: g.response.signature };
       var good = await checks(key, WORDS, a);
+      if (good) { done(); }
       var tampered = await checks(key, WORDS + " And one more thing.", a);
       say("approveResult", good && !tampered ? "It worked. Your device signed those exact words, and changed words are refused." : "It did not work: the signature did not check out.", good && !tampered);
       $("code").value = JSON.stringify({ rp: location.hostname, words: WORDS, id: key.id, publicKey: key.publicKey,
         authData: b64(a.authData), clientData: b64(a.clientData), signature: b64(a.signature) });
       $("back").hidden = false;
     } catch (e) { say("approveResult", "Not approved: " + e.name + ". " + e.message, false); }
-  };
+  });
   $("copy").onclick = async function () {
     try { await navigator.clipboard.writeText($("code").value); $("copy").textContent = "Copied"; }
     catch (e) { $("code").select(); $("copy").textContent = "Select and copy the text above"; }
