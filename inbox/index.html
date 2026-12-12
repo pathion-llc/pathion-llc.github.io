@@ -52,6 +52,7 @@ pre span{display:block;min-height:1.5em;padding:0 12px}
 .whole{align-self:flex-start;font:inherit;font-size:15px;background:none;border:0;padding:4px 0;color:#FFB020;text-decoration:underline;cursor:pointer}
 button{font:inherit;width:100%;min-height:54px;border:0;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:700;background:#FFFFFF;color:#0B0B0B}
 button:disabled{background:#2A2A2A;color:#6E6E6A;cursor:default}
+button[data-asking],button[data-done]{color:#D6D6D2}
 button.ghost{margin-top:10px}
 button.ghost:not(:disabled){background:transparent;color:#F4F4F2;border:1px solid #4A4A46}
 .result{font-size:15px;font-weight:700;overflow-wrap:anywhere}
@@ -130,6 +131,7 @@ footer b{color:#D6D6D2;font-weight:600}
   <footer><img src="icon.png" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. What your computers send here is sealed so only your own devices can read it.<br>Built by Pathion LLC</span></footer>
 </main>
 <script src="changes.js"></script>
+<script src="once.js"></script>
 <script type="module">
 import * as inbox from "./inbox.js";
 
@@ -181,7 +183,7 @@ async function touch(challenge) {
   return { authData: inbox.b64(g.response.authenticatorData), clientData: inbox.b64(g.response.clientDataJSON), signature: inbox.b64(g.response.signature) };
 }
 
-async function setUp() {
+async function setUp(done) {
   try {
     const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
     const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
@@ -189,6 +191,7 @@ async function setUp() {
     const r = await call("/inbox/keys", { device_key: inbox.b64(spki), proof: JSON.stringify(proof) });
     if (!r.ok) throw new Error("the service answered " + r.status);
     await kept("reader", { privateKey: pair.privateKey, spki });
+    done();
     say("setupResult", "This device is set up. What your computers send from now on is sealed for it too.", true);
     show();
   } catch (e) { say("setupResult", "Not set up: " + e.message, false); }
@@ -333,6 +336,7 @@ async function show() {
   count();
 }
 function count() {
+  if ($("approveGo").dataset.asking) return;          // his device is asking: the button waits for that answer
   const n = opened.filter((o) => o.tick.checked).length;
   $("approveGo").disabled = !n;
   $("approveGo").textContent = n ? `Approve ${n} ticked` : "Approve ticked";
@@ -349,17 +353,20 @@ $("signinGo").onclick = () => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (session) show(); else collectSignIn(); } });
 setInterval(() => { if (!document.hidden) collectSignIn(); }, 3000);
 collectSignIn();
-$("setupGo").onclick = setUp;
-$("approveGo").onclick = async () => {
+$("setupGo").onclick = ref4reeOnce($("setupGo"), "Set up", setUp);
+const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
+  $("approveResult").textContent = "";
   try {
     const list = await inbox.listOf(opened.filter((o) => o.tick.checked).map((o) => o.what));
     const assertion = await touch(await crypto.subtle.digest("SHA-256", list.text));
     const r = await call("/inbox/approve", { approvals: inbox.codes(list, assertion) });
     if (!r.ok) throw new Error("the service answered " + r.status);
     say("approveResult", `Approved ${list.items.length}. Your builders carry on by themselves.`, true);
-    show();
-  } catch (e) { say("approveResult", "Not approved: " + e.message, false); }
-};
+    opened = [];                                       // approved: none of them can be approved a second time
+  } catch (e) { say("approveResult", "Not approved: " + e.message, false); return; }
+  await show().catch(() => {});
+});
+$("approveGo").onclick = async () => { await approveTicked(); count(); };
 show();
 </script>
 </body>
