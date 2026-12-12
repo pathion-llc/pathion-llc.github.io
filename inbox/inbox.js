@@ -138,4 +138,15 @@ export function noticesShown({ pushable, standalone, iphone, permission, on, las
   return { say: "Get a notification on this device when a builder needs your yes. It says only how many are waiting, never what.", button: "Turn on notifications" };
 }
 
+// What the page says after he sends a test notification: what this device's push service answered, and when.
+// sent: the service's answer, one entry per device with notifications on; endpoint: this device's address.
+export function testShown(sent, endpoint, at) {
+  const mine = (sent || []).find((s) => s.endpoint === endpoint);
+  const time = at(mine ? mine.sent_at : 0);
+  if (!mine) return { say: "No test was sent to this device: the service has no notifications turned on for it. Turn notifications off and on again here.", good: false };
+  if (mine.status >= 200 && mine.status < 300) return { say: `Sent at ${time}. This device's push service took it. It should appear here within a minute; if it does not, the delay is between the push service and this device.`, good: true };
+  const said = mine.status ? `answered ${mine.status}${mine.said ? ": " + mine.said : ""}` : `could not be reached${mine.said ? ": " + mine.said : ""}`;
+  return { say: `Not delivered: at ${time} this device's push service ${said.replace(/\.$/, "")}.`, good: false };
+}
+
 export const fromB64u = (s) => unb64(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
