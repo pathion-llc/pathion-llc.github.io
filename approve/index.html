@@ -36,11 +36,11 @@ h2{font-size:18px;font-weight:700}
 section p{font-size:15px;color:#D6D6D2}
 dl{margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 dd{margin:0 0 10px;font-size:17px;font-weight:600;overflow-wrap:anywhere}
-dl:has(#project:empty){display:none}
+dl:has(#project:empty),dl[hidden]{display:none}
 #body{display:flex;flex-direction:column;gap:10px}
 #body:empty{display:none}
 blockquote{margin:0;padding:14px 16px;background:#0B0B0B;border:1px solid #262626;border-left:3px solid #FFB020;border-radius:8px;font-size:17px;line-height:1.5;color:#F4F4F2;overflow-wrap:anywhere}
-#body p{margin:0 !important;font-size:14px;color:#A8A8A4}
+#body p{margin:0}
 pre{margin:0;padding:10px 0;background:#0B0B0B;border:1px solid #262626;border-radius:8px;max-height:60vh;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 pre span{display:block;min-height:1.5em;padding:0 12px}
 .add{background:#132A1B;color:#BFF0CF}.del{background:#331A17;color:#F6C3BA}
@@ -70,6 +70,7 @@ footer b{color:#D6D6D2;font-weight:600}
 #real:has(#project:empty)>.top>.chip,#real:has(#project:empty) .steps,#real:has(#realBack:not([hidden])) .steps{display:none}
 @media (max-width:480px){h1{font-size:28px}.sealed{display:none}.steps{grid-template-columns:minmax(0,1fr);gap:0;background:#161616;border:1px solid #262626;border-radius:12px}.steps li{flex-direction:row;align-items:center;gap:14px;background:none;border:0;border-radius:0;padding:12px 16px}.steps li+li{border-top:1px solid #222222}.steps b{font-size:18px;width:14px}}
 </style>
+<link rel="stylesheet" href="../inbox/ask.css">
 </head>
 <body>
 <header><div class="wrap hd">
@@ -87,7 +88,7 @@ footer b{color:#D6D6D2;font-weight:600}
     <p class="intro">Your face, fingerprint or PIN approves exactly what is shown here, and nothing else. If it changes afterwards, your approval no longer counts.</p>
   </div>
   <section>
-    <dl><dt>Project</dt><dd id="project"></dd><dt id="whatLabel"></dt><dd id="what"></dd></dl>
+    <dl id="facts"><dt>Project</dt><dd id="project"></dd><dt id="whatLabel"></dt><dd id="what"></dd></dl>
     <div id="body"></div>
     <button id="yes" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 11c0 3.5-1 6.5-3 9"></path><path d="M8.5 6.5A6 6 0 0118 11c0 2.5-.3 5-1.2 7.2"></path><path d="M6 9.5a6 6 0 00-.3 1.5c0 2.6-.6 4.6-1.7 6"></path><path d="M15 11a3 3 0 00-6 0c0 3.8-.9 6.8-2.7 9.4"></path><path d="M14.5 15.5c-.3 1.9-.9 3.6-1.8 5"></path></svg>Approve</button>
     <div id="yesResult" class="result" role="status"></div>
@@ -141,6 +142,7 @@ footer b{color:#D6D6D2;font-weight:600}
 <footer><img src="data:image/png;base64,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" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. Nothing private leaves your device: the only thing sent is your approval, to your builder, and it can approve nothing but what you saw here.<br>Built by Pathion LLC</span></footer>
 </main>
 <script src="../inbox/changes.js"></script>
+<script src="../inbox/ask.js"></script>
 <script src="../inbox/once.js"></script>
 <script>
 "use strict";
@@ -172,39 +174,19 @@ function visible(text) {
   });
 }
 
-// a change as Git shows it: each line marked as put in, taken out, or file and position headings
-function showChange(text) {
-  var pre = document.createElement("pre");
-  text.split("\n").forEach(function (line) {
-    var s = document.createElement("span");
-    if (/^(diff --git|index |--- |\+\+\+ |@@)/.test(line)) { s.className = "head"; }
-    else if (line.charAt(0) === "+") { s.className = "add"; }
-    else if (line.charAt(0) === "-") { s.className = "del"; }
-    s.textContent = visible(line);
-    pre.appendChild(s);
-  });
-  return pre;
-}
-
-function showLines(what) {
-  var newText = what.new === null ? "" : new TextDecoder().decode(unb64(what.new));
-  return ref4reeChanges.fileView(ref4reeChanges.fileChanges(what.old, newText), visible);
-}
-
 async function realApproval(what) {
   $("real").hidden = false;
   var purpose = what.purpose, h, body = $("body");
   $("project").textContent = what.project ? visible(what.project) : "All your projects";
-  var titles = { licence: "Create a Ref4ree licence?", setting: "Change a Ref4ree setting?", excuse: "Accept this excuse?", file: "Approve this change?", device: "Let a new device approve?" };
+  var titles = { licence: "Create a Ref4ree licence?", setting: "Change a Ref4ree setting?", excuse: "Approve this?", file: "Approve this?", device: "Let a new device approve?" };
   if (!titles[purpose]) { throw new Error("unknown purpose"); }
   $("title").textContent = titles[purpose];
   if (what.words !== undefined) {
-    $("whatLabel").textContent = { licence: "This is", setting: "Setting", excuse: "Excuse", device: "This is" }[purpose];
+    $("whatLabel").textContent = { licence: "This is", setting: "Setting", device: "This is" }[purpose];
     $("what").textContent = purpose === "licence" ? "A product licence. Whoever holds it can use Ref4ree without paying."
       : purpose === "device" ? "Another device that approves as you do. Approve only if you set it up yourself just now."
-      : purpose === "setting" ? (what.key.indexOf("switches") > 0 ? "Switching Ref4ree off or on" : "Which excuses need your approval")
-      : visible(what.key.replace("declaration:", ""));
-    var q = document.createElement("blockquote"); q.style.whiteSpace = "pre-wrap"; q.textContent = visible(what.words); body.appendChild(q);
+      : what.key.indexOf("switches") > 0 ? "Switching Ref4ree off or on" : "Which requests need your approval";
+    if (purpose !== "excuse") { var q = document.createElement("blockquote"); q.style.whiteSpace = "pre-wrap"; q.textContent = visible(what.words); body.appendChild(q); }
     h = hex(await sha(enc.encode(what.words.trim())));
     // an excuse is approved for one change, which is shown under it (2026-11-08, #287): what is signed is the words and
     // the change's fingerprint, worked out here from the change shown, so another change is never covered
@@ -212,43 +194,19 @@ async function realApproval(what) {
     // Ref4ree from this one on never accepts words alone, so nothing is approved that it would not otherwise ask for)
     if (purpose === "excuse" && what.change_fp !== undefined) {
       if (typeof what.change_fp !== "string" || !/^[0-9a-f]{64}$/.test(what.change_fp)) { throw new Error("no change"); }
-      var lead = document.createElement("p"); lead.style.margin = "16px 0 0";
-      if (typeof what.change === "string") {
-        if (hex(await sha(enc.encode(what.change))) !== what.change_fp) { throw new Error("change altered"); }
-        lead.textContent = what.change.trim() ? "It covers exactly this change, and no other. Green lines are put in, red lines are taken out."
-          : "It covers a commit that changes no file.";
-        body.appendChild(lead);
-        if (what.change.trim()) { body.appendChild(showChange(what.change)); }
-      } else {
-        lead.textContent = "It covers exactly this change, and no other. The change is too long to show here; these are the files it changes:";
-        body.appendChild(lead);
-        var list = document.createElement("pre");
-        (what.change_files || []).forEach(function (f) {
-          var s = document.createElement("span"); s.textContent = visible(String(f[0])) + "   +" + Number(f[1]) + " −" + Number(f[2]); list.appendChild(s);
-        });
-        body.appendChild(list);
-      }
+      if (typeof what.change === "string" && hex(await sha(enc.encode(what.change))) !== what.change_fp) { throw new Error("change altered"); }
       h = hex(await sha(enc.encode(what.words.trim() + "\n" + what.change_fp)));
     }
+  } else if (what.new === undefined) {
+    // a change too long for a link (2026-11-08): his approval covers exactly the content its fingerprint names, which
+    // Ref4ree checks at the commit
+    if (typeof what.new_h !== "string" || !/^[0-9a-f]{64}$/.test(what.new_h)) { throw new Error("no content"); }
+    h = what.new_h;
   } else {
-    $("whatLabel").textContent = what.new === null ? "Removes file" : "File";
-    $("what").textContent = visible(what.key);
-    var note = document.createElement("p"); note.style.margin = "12px 0 0";
-    if (what.new === undefined) {
-      // a change too long for a link (2026-11-08): named by its fingerprint and its line counts; his approval covers
-      // exactly that content, which Ref4ree checks at the commit
-      if (typeof what.new_h !== "string" || !/^[0-9a-f]{64}$/.test(what.new_h)) { throw new Error("no content"); }
-      var n = (what.file_lines || []).map(Number);
-      note.textContent = "This change is too long to show here. The file will have " + n[0] + " lines: " + n[1] +
-        " put in or changed, " + n[2] + " taken out. Your approval covers exactly this content and no other.";
-      body.appendChild(note);
-      h = what.new_h;
-    } else {
-      if (what.new === null) { note.textContent = "This file is removed."; body.appendChild(note); }
-      body.appendChild(showLines(what));
-      h = what.new === null ? "deleted" : hex(await sha(unb64(what.new)));
-    }
+    h = what.new === null ? "deleted" : hex(await sha(unb64(what.new)));
   }
+  // what a builder asks shows as it does on the approvals page: project, builder, plain words, the rest behind a button
+  if (purpose === "excuse" || purpose === "file") { $("facts").hidden = true; body.appendChild(ref4reeAsk.view(what, { visible: visible })); }
   if (what.box && what.carry === true) { $("step3").lastChild.textContent = "That is all. Your builder gets it and carries on by itself."; }
   window.ref4reeApproval = { key: what.key, h: h, purpose: purpose };
   $("yes").onclick = ref4reeOnce($("yes"), "Approved", async function (done) {
