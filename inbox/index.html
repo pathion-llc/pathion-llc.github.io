@@ -278,6 +278,7 @@ async function notices() {
 }
 
 let opened = [];
+const drafts = {};                                     // what he is writing to send back, kept while the list is drawn again
 async function show() {
   $("elsewhere").hidden = !elsewhere;
   $("signin").hidden = !!session || elsewhere;
@@ -298,7 +299,17 @@ async function show() {
     const tick = document.createElement("input"); tick.type = "checkbox";
     let row;
     if (what) {
-      row = ref4reeAsk.view(what, { visible, tick, from: { computer: item.computer, at: item.created_at } });
+      row = ref4reeAsk.view(what, { visible, tick, from: { computer: item.computer, at: item.created_at },
+        draft: drafts[item.number] ||= {},
+        // it goes the way an approval does, sealed for the computer that asked, and holds no approval
+        back: async (code, w) => {
+          const r = await call("/inbox/approve", { approvals: [{ number: item.number, code }] });
+          if (!r.ok) throw new Error("the service answered " + r.status);
+          if (!(await r.json()).approved) throw new Error("this one was already answered");
+          delete drafts[item.number];
+          say("approveResult", `Sent back to ${visible(w.name)}. Nothing was approved.`, true);
+          show().catch(() => {});
+        } });
       opened.push({ what, tick });
     } else {
       row = document.createElement("section");
