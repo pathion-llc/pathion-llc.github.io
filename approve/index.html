@@ -107,7 +107,7 @@ footer b{color:#D6D6D2;font-weight:600}
     <li><b>2</b>Approve with your face, fingerprint or PIN.</li>
     <li id="step3"><b>3</b>Tap “Send to builder”, then tell your builder “approved”.</li>
   </ol>
-  <p class="leave">If you did not ask for this or do not agree, close this page. Nothing happens.</p>
+  <p class="leave" id="leave">If you did not ask for this or do not agree, close this page. Nothing happens.</p>
 </div>
 
 <div id="test" hidden>
@@ -206,7 +206,8 @@ async function realApproval(what) {
     h = what.new === null ? "deleted" : hex(await sha(unb64(what.new)));
   }
   // what a builder asks shows as it does on the approvals page: project, builder, plain words, the rest behind a button
-  if (purpose === "excuse" || purpose === "file") { $("facts").hidden = true; body.appendChild(ref4reeAsk.view(what, { visible: visible })); }
+  if (purpose === "excuse" || purpose === "file") { $("facts").hidden = true; body.appendChild(ref4reeAsk.view(what, { visible: visible, back: what.box && sentBack(what) })); }
+  if (what.box && what.reply) { $("leave").textContent = "If you do not agree, press Send back. If you close this page, nothing happens and your builder is not told."; }
   if (what.box && what.carry === true) { $("step3").lastChild.textContent = "That is all. Your builder gets it and carries on by itself."; }
   window.ref4reeApproval = { key: what.key, h: h, purpose: purpose };
   $("yes").onclick = ref4reeOnce($("yes"), "Approved", async function (done) {
@@ -228,6 +229,18 @@ async function realApproval(what) {
     $("realCode").hidden = false;
     try { await navigator.clipboard.writeText($("realCode").value); $("realCopy").textContent = "Copied. Paste it into your builder"; }
     catch (e) { $("realCode").select(); $("realCopy").textContent = "Select and copy the text above"; }
+  };
+}
+
+// his message goes to the same box his approval would, sealed for the computer that asked; after it nothing can be approved here
+function sentBack(what) {
+  return async function (code) {
+    if ($("yes").dataset.done) { throw new Error("you already approved this one"); }
+    var r = await fetch(MAILBOX + "/box/" + encodeURIComponent(what.box), { method: "PUT", headers: { "Content-Type": "text/plain" }, body: code });
+    if (!r.ok) { throw new Error("the mailbox answered " + r.status); }
+    $("yes").hidden = true;
+    say("yesResult", what.carry === true ? "Sent back. Nothing was approved. You can close this page."
+      : "Sent back. Nothing was approved. Now tell your builder \u201cI sent it back\u201d.", true);
   };
 }
 
