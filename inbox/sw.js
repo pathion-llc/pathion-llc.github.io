@@ -6,14 +6,29 @@ function noticeShown(data) {
   if (data && data.test === true) return { title: "Ref4ree", options: { body: "Test notification: notifications reach this device.", tag: "ref4ree-test", icon: "home-192.png", badge: "icon.png" } };
   const n = Math.max(0, Math.floor(Number(data && data.waiting) || 0));
   const body = n === 1 ? "1 approval is waiting for you." : n > 1 ? `${n} approvals are waiting for you.` : "Something is waiting for you.";
-  return { title: "Ref4ree", options: { body, tag: "ref4ree-waiting", renotify: true, icon: "home-192.png", badge: "icon.png" } };
+  // each request its own notice on screen, so one never takes another's place (PRESSURE_TEST 374)
+  const item = data && typeof data.item === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(data.item) ? data.item : null;
+  return { title: "Ref4ree", options: { body, tag: item ? `ref4ree-${item}` : "ref4ree-waiting", renotify: true, icon: "home-192.png", badge: "icon.png" } };
+}
+
+const SERVICE = "https://ref4ree-service.pathion.workers.dev";
+
+// says to the service that this device showed the request's notice; never in the way of showing it
+async function sayShown(data) {
+  try {
+    if (!data || data.test === true || typeof data.item !== "string") return;
+    const sub = await self.registration.pushManager.getSubscription();
+    if (!sub) return;
+    await fetch(SERVICE + "/inbox/notices/shown", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: sub.endpoint, item: data.item }) });
+  } catch { /* the notice showed; only the record of it is missing */ }
 }
 
 self.addEventListener("push", (event) => {
   let data = null;
   try { data = event.data ? event.data.json() : null; } catch { data = null; }
   const { title, options } = noticeShown(data);
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(self.registration.showNotification(title, options).then(() => sayShown(data)));
 });
 
 self.addEventListener("notificationclick", (event) => {
