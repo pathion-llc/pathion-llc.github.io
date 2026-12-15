@@ -18,6 +18,27 @@
     "owner-approved": ["Says you approved", "The builder says you already approved this. Ref4ree can't confirm it."],
     "business-rule": ["Business rule", "The builder is setting a rule for your business, such as a price or a limit."]
   };
+  // the question already in the box when he sends an ask back, to send as it is, add to or replace (owner, 2026-12-14:
+  // "yes, build it with those starting messages filled in"). Each begins with the ask's own title
+  var QUESTIONS = {
+    "business-rule": "why is this needed? Show me what it is now, what it would become, and what you based it on. Don't change it until I approve.",
+    "no-test": "why can't this be tested? Write a test, or show me what you tried.",
+    "coverage-only": "what does this change fix? Add a test that proves it.",
+    "new-feature": "what does this add, and did I ask for it?",
+    "version-label": "what else changed besides the name?",
+    "changes-expectation": "why was the old result wrong? Show me the old and new results.",
+    "removes-test": "what did this test protect, and what protects it now?",
+    "runner-config": "why change these settings? Will any test stop running?",
+    "new-history": "why start over, and what would be lost?",
+    "proven-on": "why can't you prove it on your computer? What happens if GitHub's check fails?",
+    "owner-approved": "when did I approve this? Show me my exact words.",
+    "file": "why does this file need to change? What happens if it doesn't?",
+    "file-removed": "why remove this file? What still uses it?"
+  };
+  function question(what) {
+    var kind = what.purpose === "excuse" ? kindOf(what) : what.new === null ? "file-removed" : "file";
+    return "About \"" + words(what).title + "\": " + (QUESTIONS[kind] || "why is this needed?");
+  }
   function kindOf(what) { return what.key.replace("declaration:", ""); }
   // a Ref4ree release is asked by Ref4ree itself, with no builder's note
   function isRelease(what) { return what.project === "pathion-llc/ref4ree-release" && what.key === "release.txt"; }
@@ -139,6 +160,11 @@
     var said = make(opts.tick ? "label" : "div", "said"), text = make("div", "saidText");
     if (opts.tick) { said.appendChild(opts.tick); }
     text.appendChild(make("h2", "", visible(w.title))); 
+    // an ask he sent back before: what he wrote, and what the builder answers
+    (Array.isArray(what.before) ? what.before : []).forEach(function (b) {
+      text.appendChild(make("p", "label", "You sent it back")); text.appendChild(make("p", "say yours", visible(String(b.said))));
+    });
+    if (what.answer) { text.appendChild(make("p", "label", "The builder answers")); text.appendChild(make("p", "say", visible(String(what.answer)))); }
     if (w.say) { text.appendChild(make("p", "label", "The builder says")); text.appendChild(make("p", "say", visible(w.say))); }
     text.appendChild(make("p", "label ours", "Ref4ree says: " + w.label)); text.appendChild(make("p", "say", w.sure));
     said.appendChild(text); card.appendChild(said);
@@ -150,8 +176,61 @@
       more.setAttribute("aria-expanded", String(!whole.hidden));
     };
     card.appendChild(more); card.appendChild(whole);
+    // only a computer that can open his message gives the key it is sealed with
+    if (opts.back && what.reply) { sendBack(card, what, opts); }
     return card;
   }
 
-  out.ref4reeAsk = { words: words, colour: colour, when: when, view: view, full: full };
+  // "Send back": a no with a message. opts.draft keeps what he has typed if the page draws its list again; opts.back
+  // sends it, and says itself what came of it
+  var MESSAGE_MOST = 1000;
+  function sendBack(card, what, opts) {
+    var draft = opts.draft || {}, codex = (what.who || {}).builder === "Codex";
+    var open = make("button", "more", "Send back"), box = make("div", "back"), text = make("textarea");
+    var send = make("button", "send", "Send back to the builder"), result = make("p", "result");
+    open.type = send.type = "button"; text.maxLength = MESSAGE_MOST; text.setAttribute("aria-label", "Your message to the builder");
+    text.value = draft.text === undefined ? question(what) : draft.text;
+    function set() { box.hidden = !draft.open; open.textContent = draft.open ? "Don't send back" : "Send back"; open.setAttribute("aria-expanded", String(!!draft.open)); }
+    open.onclick = function () { draft.open = !draft.open; set(); };
+    text.oninput = function () { draft.text = text.value; };
+    send.onclick = async function () {
+      if (send.disabled) { return; }
+      var said = text.value.trim();
+      if (!said) { result.className = "result bad"; result.textContent = "Write something for your builder first."; return; }
+      send.disabled = text.disabled = true; send.textContent = "Sending\u2026"; result.textContent = "";
+      try { await opts.back(await sealReply(what, said), words(what)); send.textContent = "Sent back"; open.hidden = true; }
+      catch (e) {
+        send.disabled = text.disabled = false; send.textContent = "Send back to the builder";
+        result.className = "result bad"; result.textContent = "Not sent: " + e.message;
+      }
+    };
+    box.appendChild(make("h2", "", "Send it back")); box.appendChild(text);
+    box.appendChild(make("p", "", codex ? "This is a no. Nothing is approved. Codex gets your message the next time you write to it."
+      : "This is a no. Nothing is approved, and your builder starts on your message."));
+    box.appendChild(send); box.appendChild(result); set();
+    card.appendChild(open); card.appendChild(box);
+  }
+
+  // his message, sealed with the key that came inside the ask, so only the computer that asked can read it; tied to this
+  // ask's number, so it cannot be handed over as the answer to another. ref4ree.py opens it (_opened_reply)
+  function bytes(text) { return Uint8Array.from(atob(text), function (c) { return c.charCodeAt(0); }); }
+  function base64(b) { var s = ""; b.forEach(function (v) { s += String.fromCharCode(v); }); return btoa(s); }
+  function joined(a, b) { var all = new Uint8Array(a.length + b.length); all.set(a); all.set(b, a.length); return all; }
+  async function hmac(key, data) {
+    var k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return new Uint8Array(await crypto.subtle.sign("HMAC", k, data));
+  }
+  async function sealReply(what, said) {
+    var enc = new TextEncoder(), key = bytes(what.reply), nonce = crypto.getRandomValues(new Uint8Array(16)), text = enc.encode(said);
+    var stream = await hmac(key, joined(enc.encode("ref4ree reply 1 enc"), nonce)), out = new Uint8Array(text.length), i, j;
+    for (i = 0; i < text.length; i += 32) {
+      var at = new Uint8Array(8); new DataView(at.buffer).setUint32(4, i);
+      var block = await hmac(stream, at);
+      for (j = 0; j < 32 && i + j < text.length; j++) { out[i + j] = text[i + j] ^ block[j]; }
+    }
+    var tag = await hmac(await hmac(key, enc.encode("ref4ree reply 1 mac")), joined(joined(enc.encode(what.number || what.box), nonce), out));
+    return JSON.stringify({ back: base64(out), n: base64(nonce), t: base64(tag) });
+  }
+
+  out.ref4reeAsk = { words: words, colour: colour, when: when, view: view, full: full, question: question };
 })(typeof window !== "undefined" ? window : globalThis);
