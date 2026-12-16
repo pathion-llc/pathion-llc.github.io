@@ -299,7 +299,8 @@ async function show() {
     const tick = document.createElement("input"); tick.type = "checkbox";
     let row;
     if (what) {
-      row = ref4reeAsk.view(what, { visible, tick, from: { computer: item.computer, at: item.created_at },
+      // a release, a licence or a new device opens the approval page and is approved there on its own, never ticked
+      row = ref4reeAsk.view(what, { visible, tick: what.open ? null : tick, from: { computer: item.computer, at: item.created_at },
         draft: drafts[item.number] ||= {},
         // it goes the way an approval does, sealed for the computer that asked, and holds no approval
         back: async (code, w) => {
@@ -310,7 +311,7 @@ async function show() {
           say("approveResult", `Sent back to ${visible(w.name)}. Nothing was approved.`, true);
           show().catch(() => {});
         } });
-      opened.push({ what, tick });
+      if (!what.open) opened.push({ what, tick });
     } else {
       row = document.createElement("section");
       const p = document.createElement("p"); p.textContent = "This was sealed before this device was set up, or was altered. Open it on another of your devices.";
