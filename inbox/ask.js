@@ -42,8 +42,12 @@
   function kindOf(what) { return what.key.replace("declaration:", ""); }
   // a Ref4ree release is asked by Ref4ree itself, with no builder's note
   function isRelease(what) { return what.project === "pathion-llc/ref4ree-release" && what.key === "release.txt"; }
+  // asked by Ref4ree itself, outside any project: a release, a licence, a new device
+  function isOwn(what) { return isRelease(what) || what.purpose === "licence" || what.purpose === "device"; }
   function ours(what) {
     if (isRelease(what)) { return ["New Ref4ree release", "Once approved, every project's GitHub check runs this release."]; }
+    if (what.purpose === "licence") { return ["Ref4ree licence", "A product licence. Whoever holds it can use Ref4ree without paying."]; }
+    if (what.purpose === "device") { return ["New device", "Another device that approves as you do. Approve only if you set it up yourself just now."]; }
     if (what.purpose === "excuse") { return KINDS[kindOf(what)] || ["Exception", "The builder asks Ref4ree to let this change through."]; }
     return what.new === null ? ["Protected file removed", "A file you protected is being deleted."]
       : ["Protected file", "A file you protected is changing."];
@@ -60,11 +64,12 @@
     var who = what.who || {}, plain = what.plain || {};
     from = from || {};
     return {
-      name: who.name || readable(what.project), what: who.what || String(what.project || "").replace(/^local:/, ""),
-      builder: isRelease(what) ? "Ref4ree" : (who.builder || "A builder") + " on " + (from.computer || who.computer || "a computer"),
+      name: who.name || (isOwn(what) && !isRelease(what) ? "Ref4ree" : readable(what.project)),
+      what: who.what || String(what.project || "").replace(/^local:/, ""),
+      builder: isOwn(what) ? "Ref4ree" : (who.builder || "A builder") + " on " + (from.computer || who.computer || "a computer"),
       at: from.at || who.at || 0,
       title: plain.title || ours(what)[0],
-      say: plain.say || (isRelease(what) ? "" : "This builder sent no plain explanation."),
+      say: plain.say || (isOwn(what) ? "" : "This builder sent no plain explanation."),
       label: ours(what)[0], sure: ours(what)[1]
     };
   }
@@ -127,6 +132,9 @@
         box.appendChild(make("p", "", "Your approval covers exactly this change, and no other. The change is too long to show here; these are the files it changes:"));
         box.appendChild(lines(what.change_files.map(function (f) { return ["", String(f[0]) + "   +" + Number(f[1]) + " \u2212" + Number(f[2])]; }), visible));
       }
+    } else if (what.words !== undefined) {
+      box.appendChild(make("p", "label", "Your approval covers exactly these words"));
+      var said = make("blockquote", "", visible(what.words)); said.style.whiteSpace = "pre-wrap"; box.appendChild(said);
     } else {
       box.appendChild(make("p", "label", "The file"));
       box.appendChild(make("p", "file", visible(what.key)));
@@ -142,7 +150,7 @@
         box.appendChild(ref4reeChanges.fileView(ref4reeChanges.fileChanges(what.old, new TextDecoder().decode(bytes)), visible));
       }
     }
-    box.appendChild(make("p", "meta", "Project: " + visible(String(what.project))));
+    if (what.project) { box.appendChild(make("p", "meta", "Project: " + visible(String(what.project)))); }
     return box;
   }
 
@@ -176,6 +184,10 @@
       more.setAttribute("aria-expanded", String(!whole.hidden));
     };
     card.appendChild(more); card.appendChild(whole);
+    // approved on the approval page, on its own: the one form every copy of Ref4ree checks for these
+    if (what.open && /^https:\/\/pathion-llc\.github\.io\/approve\/#/.test(what.open)) {
+      var go = make("a", "send", "Open to approve"); go.href = what.open; go.target = "_blank"; go.rel = "noopener"; card.appendChild(go);
+    }
     // only a computer that can open his message gives the key it is sealed with
     if (opts.back && what.reply) { sendBack(card, what, opts); }
     return card;
