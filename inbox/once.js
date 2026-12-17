@@ -19,3 +19,17 @@ function ref4reeOnce(button, done, work) {
     }
   };
 }
+
+// What his device said when it did not approve, in plain words (found 2026-12-16 by the owner: "Not approved:
+// OperationError. A request is already pending."). The words are a placeholder, the owner's to set (DEVIATIONS.md);
+// both pages use this one copy.
+var REF4REE_WHY = {
+  pending: "your device is already asking for your face, fingerprint or PIN, perhaps in another window. Answer or close that, then tap again.",
+  refused: "it was cancelled, or your device waited too long. Tap again to try."
+};
+function ref4reeWhy(e) {
+  var name = e && e.name, message = (e && e.message) || "";
+  if (name === "OperationError" && /pending/i.test(message)) { return REF4REE_WHY.pending; }
+  if (name === "NotAllowedError") { return REF4REE_WHY.refused; }
+  return message || String(name || "something went wrong");
+}
