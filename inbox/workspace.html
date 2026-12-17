@@ -151,8 +151,14 @@ dialog{padding:0;border:0;background:transparent;max-width:600px;width:calc(100%
 .destroy:disabled{background:#4A2E29;cursor:not-allowed}
 /* end of the workspace page's own styles */
 /* the screen's own: Ref4ree off or on for a computer (PLAN.md 2026-12-17) */
-.switchgo{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #3A3A38;background:#1A1A1A;color:#FFFFFF;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.switchgo{width:100%;min-height:52px;padding:0 16px;border-radius:12px;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
 .switchgo:disabled{opacity:.6;cursor:default}
+.go-off{background:transparent;border:2px solid #FF5A4F;color:#FF7A70}
+.go-on{background:#2BD67B;border:2px solid #2BD67B;color:#0B2416}
+.comp.isoff{border:2px solid #FF5A4F;background:#1E1413}
+.offband{background:#FF5A4F;color:#140605;font-weight:800;font-size:15px;line-height:1.4;border-radius:10px;padding:10px 14px}
+.pill.p-isoff{color:#140605;background:#FF5A4F;font-weight:800;letter-spacing:.06em}
+.pill.p-ison{color:#0B2416;background:#2BD67B;font-weight:800}
 [hidden]{display:none !important}
 .count[hidden]{display:none}
 .side .white{align-self:flex-start;font-size:14px;min-height:44px}

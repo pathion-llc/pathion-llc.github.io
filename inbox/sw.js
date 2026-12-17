@@ -11,7 +11,10 @@ function noticeShown(data) {
     const hours = Math.floor(gone / 3600), days = Math.floor(gone / 86400);
     const long = days >= 2 ? `${days} days` : hours === 1 ? "1 hour" : `${hours} hours`;
     const name = data.silent.computer.slice(0, 80);
-    return { title: "Ref4ree", options: { body: `No news from ${name} for ${long}. Check it is switched on and Ref4ree is still running.`,
+    const body = data.silent.never
+      ? `${name} has never reported since it was linked ${long} ago. Check it is switched on and Ref4ree is still running.`
+      : `No news from ${name} for ${long}. Check it is switched on and Ref4ree is still running.`;
+    return { title: "Ref4ree", options: { body,
                                           tag: "ref4ree-silent-" + name.replace(/[^A-Za-z0-9_-]/g, "-"), renotify: true,
                                           icon: "home-192.png", badge: "icon.png", data: { open: "workspace.html" } } };
   }

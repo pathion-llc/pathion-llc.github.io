@@ -58,6 +58,13 @@ export function since(c, now) {
   return "since " + inSentence(when(c.at, now));
 }
 
+function neverCard(w, now) {
+  return [["chip", "Never reported"], ["h3", `${w.name} has never reported`],
+    ["where", `Linked: ${when(w.linked_at, now)}`],
+    ["p", "It is linked to your account, but nothing has come from it since. Check it is switched on and Ref4ree is "
+      + "still installed and running on it."]];
+}
+
 function silentCard(c, now) {
   return [["chip", "No news"], ["h3", `No news from ${c.name} ${since(c, now)}`],
     ["where", `Last heard from: ${when(c.at, now)}`],
@@ -70,11 +77,11 @@ function silentCard(c, now) {
 // and the computers linked to his account. NOW: a Date.
 // SWITCHED: his switch list as the service keeps it ({off: [records], at}), or null. A computer switched off is "Off",
 // and what its last report said needs him is not counted: Ref4ree is not checking there (owner, 2026-12-17).
-export function switchedOff(switched, now) {
+export function switchedOff(switched, now, projects = false) {
   const off = new Map();
   for (const x of (switched && Array.isArray(switched.off) ? switched.off : [])) {
     const r = typeof x === "string" ? { target: x, until: null } : x || {};
-    if (typeof r.target !== "string" || r.target.includes(":")) continue;
+    if (typeof r.target !== "string" || r.target.includes(":") !== projects) continue;
     if (r.until && Date.parse(r.until) <= now.getTime()) continue;
     off.set(r.target, r);
   }
@@ -83,7 +90,7 @@ export function switchedOff(switched, now) {
 
 export function workspaceModel(opened, linked, now, switched = null) {
   const computers = [], projects = [], cards = [], history = [], unread = [];
-  const off = switchedOff(switched, now);
+  const off = switchedOff(switched, now), offProjects = switchedOff(switched, now, true);
   for (const r of opened) {
     const v = r.view;
     if (!v || v.v !== 2) { unread.push({ name: r.computer, at: r.at, off: off.get(r.computer) || null }); continue; }
@@ -91,8 +98,13 @@ export function workspaceModel(opened, linked, now, switched = null) {
     c.silent = c.at !== null && now.getTime() / 1000 - c.at >= v.silent_after_h * 3600;
     c.quiet = c.at !== null && now.getTime() / 1000 - c.at >= v.quiet_after_h * 3600;
     computers.push(c);
-    for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet, ...(c.off ? { attn: false } : {}) });
-    if (!c.off) for (const card of v.cards) cards.push({ computer: c.name, parts: card });
+    // a project he switched off since this report is off on his screen too, and counts nothing (PRESSURE_TEST 427)
+    const isOff = (p) => !!c.off || (typeof p.target === "string" && offProjects.has(p.target));
+    for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet,
+      ...(isOff(p) ? { attn: false, off: true, fix: null, protected: false, unguarded: false } : {}) });
+    const offNames = new Set(v.projects.filter(isOff).map((p) => p.name));
+    const forOff = (card) => [...offNames].some((n) => card.some((x) => x[0] === "h3" && String(x[1]).startsWith(n + ":")));
+    if (!c.off) for (const card of v.cards) if (!forOff(card)) cards.push({ computer: c.name, parts: card });
     for (const e of v.history) history.push({ ...e, computer: e.computer || c.name });
   }
   computers.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -110,7 +122,12 @@ export function workspaceModel(opened, linked, now, switched = null) {
   for (const c of computers) if (c.silent) cards.push({ computer: c.name, parts: silentCard(c, now) });
   history.sort((a, b) => (b.at || 0) - (a.at || 0));
   const reported = new Set([...computers, ...unread].map((c) => c.name));
-  const waiting = (linked || []).filter((l) => !reported.has(l.name)).map((l) => ({ name: l.name, off: off.get(l.name) || null }));
+  // a linked computer that has never reported needs him once it is as late as a silent one (PRESSURE_TEST 425)
+  const silentAfter = (opened.find((r) => r.view && r.view.silent_after_h) || { view: { silent_after_h: 2 } }).view.silent_after_h;
+  const waiting = (linked || []).filter((l) => !reported.has(l.name)).map((l) => ({ name: l.name, off: off.get(l.name) || null,
+    linked_at: l.created_at || null,
+    never: !off.get(l.name) && !!l.created_at && now.getTime() / 1000 - l.created_at >= silentAfter * 3600 }));
+  for (const w of waiting) if (w.never) cards.push({ computer: w.name, parts: neverCard(w, now) });
   const offs = projects.filter((p) => p.off);
   return {
     computers, projects, cards, history, unread, waiting, now,
@@ -146,9 +163,10 @@ export function whyBehind(computers) {
 
 // the pill beside a computer (ref4ree.py, the Computers and Projects tabs)
 export function pillOf(c, now) {
-  if (c.off) return ["p-grey", WORDS.offPill, false];
+  // off and on are each unmissable (owner, 2026-12-17: "I need to be able to visually see that something is off and on")
+  if (c.off) return ["p-isoff", WORDS.offPill, false];
   return c.silent ? ["p-amber", `No news ${since(c, now)}`, true]
-    : c.quiet ? ["p-grey", `Last heard from: ${when(c.at, now)}`, false] : ["p-ok", "Checking", false];
+    : c.quiet ? ["p-grey", `Last heard from: ${when(c.at, now)}`, false] : ["p-ison", WORDS.onPill, false];
 }
 
 // what History lists: every event and commit never checked; every commit too when asked; one project's when chosen
@@ -301,13 +319,16 @@ function computersView(m) {
       "It catches up by itself after a commit, at most once an hour. To bring it current now:"),
     h("span", { class: "fixline" }, `On ${c.name}, run:`), ...command(c.update_cmd, "Copy the update command")));
     parts.push(switchRow(c, m));
-    return h("article", { class: "comp" + (c.silent && !c.off ? " silent" : "") }, parts);
+    if (c.off) parts.unshift(h("div", { class: "offband" }, WORDS.offBand));
+    return h("article", { class: "comp" + (c.off ? " isoff" : c.silent ? " silent" : "") }, parts);
   });
   for (const u of m.unread) cards.push(h("article", { class: "comp silent" }, h("div", { class: "ch" }, monitor(), h("h3", null, u.name)),
     h("p", { class: "body" }, WORDS.unread)));
-  for (const w of m.waiting) cards.push(h("article", { class: "comp" }, h("div", { class: "ch" }, monitor(), h("h3", null, w.name),
-    h("div", { style: "flex:1 1 auto" }), h("span", { class: "pill p-grey" }, w.off ? WORDS.offPill : WORDS.notYetPill)),
-  h("p", { class: "body" }, WORDS.notYet), switchRow(w, m)));
+  for (const w of m.waiting) cards.push(h("article", { class: "comp" + (w.off ? " isoff" : "") }, w.off ? h("div", { class: "offband" }, WORDS.offBand) : null,
+    h("div", { class: "ch" }, monitor(), h("h3", null, w.name),
+    h("div", { style: "flex:1 1 auto" }), w.off ? h("span", { class: "pill p-isoff" }, WORDS.offPill)
+      : w.never ? h("span", { class: "pill p-amber" }, amber(), WORDS.neverPill) : h("span", { class: "pill p-grey" }, WORDS.notYetPill)),
+  h("p", { class: "body" }, w.never ? WORDS.never(when(w.linked_at, m.now)) : WORDS.notYet), switchRow(w, m)));
   out.push(cards.length ? h("section", { class: "cards", "aria-label": "Computers" }, cards) : h("p", { class: "intro" }, WORDS.noneYet));
   return out;
 }
@@ -318,7 +339,7 @@ function switchRow(c, m) {
   const say = c.off ? WORDS.offSay : WORDS.onSay;
   const row = h("div", { class: "onrow" }, h("span", { style: "font-size:14px;color:#D6D6D2;flex:1 1 auto" }, say));
   if (m.switchTo) {
-    const b = h("button", { class: "switchgo", type: "button" }, c.off ? WORDS.turnOn : WORDS.turnOff);
+    const b = h("button", { class: "switchgo " + (c.off ? "go-on" : "go-off"), type: "button" }, c.off ? WORDS.turnOn : WORDS.turnOff);
     b.onclick = () => m.switchTo(c.name, !c.off, b);
     row.append(b);
   }
@@ -412,12 +433,16 @@ function historyView(m, state, go) {
 
 // The words this screen says of its own, about reports rather than projects: placeholders (DEVIATIONS.md 2026-12-17)
 export const WORDS = {
-  noneYet: "No computer has reported yet. Each reports after its next commit, at most once an hour.",
-  unread: "Its report could not be opened on this device. It sends a new one after its next commit, at most once an hour.",
-  notYet: "Linked to your account. It reports after its next commit, at most once an hour.",
+  noneYet: "No computer has reported yet. Each reports within the hour once Ref4ree is running on it.",
+  unread: "Its report could not be opened on this device. It sends a new one within the hour.",
+  notYet: "Linked to your account. Its first report comes within the hour.",
+  neverPill: "Never reported",
+  never: (at) => `Linked ${at}, and nothing has come from it since. Check it is switched on and Ref4ree is still installed and running on it.`,
   notYetPill: "Not reported yet",
   // placeholders, awaiting owner (DEVIATIONS.md 2026-12-17): the off and on switch on each computer card
-  offPill: "Off",
+  offPill: "OFF",
+  onPill: "ON · Checking",
+  offBand: "Ref4ree is OFF here: commits on this computer are not checked",
   onSay: "Checks every commit on this computer",
   offSay: "Ref4ree is off on this computer: commits go through unchecked",
   turnOff: "Turn Ref4ree off",
