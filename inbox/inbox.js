@@ -67,6 +67,18 @@ export function itemText(what, h) {
   return enc.encode(`ref4ree ${what.purpose}\n${what.project}\n${what.key}\n${h}\n`);
 }
 
+// An ask from outside a project (a release, a licence, a new device: what.open) is approved here as it is on the
+// approval page (owner, 2026-12-16: "Why the fuck would I have a second page I have to hit?"): its own text, signed
+// with one touch, in the one form every copy of Ref4ree already checks for these, and sent to the box the builder's
+// command waits on. Nothing a computer checks changes, so no copy of Ref4ree needs a new release for it.
+export function askText(what, h) {
+  if (!["file", "excuse", "licence", "setting", "device"].includes(what.purpose)) throw new Error("unknown purpose");
+  return enc.encode(`ref4ree ${what.purpose}\n${what.project}\n${what.key}\n${h}\n`);
+}
+export function askCode(what, h, assertion) {
+  return JSON.stringify({ key: what.key, h, authData: assertion.authData, clientData: assertion.clientData, signature: assertion.signature });
+}
+
 // The list one touch approves: each ticked item's own text, by its SHA-256, a line each.
 export async function listOf(whats) {
   const items = [];
