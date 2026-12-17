@@ -150,6 +150,9 @@ dialog{padding:0;border:0;background:transparent;max-width:600px;width:calc(100%
 .destroy{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 18px;border:0;background:#B8361F;color:#FFFFFF;border-radius:8px;cursor:pointer;white-space:nowrap}
 .destroy:disabled{background:#4A2E29;cursor:not-allowed}
 /* end of the workspace page's own styles */
+/* the screen's own: Ref4ree off or on for a computer (PLAN.md 2026-12-17) */
+.switchgo{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #3A3A38;background:#1A1A1A;color:#FFFFFF;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.switchgo:disabled{opacity:.6;cursor:default}
 [hidden]{display:none !important}
 .count[hidden]{display:none}
 .side .white{align-self:flex-start;font-size:14px;min-height:44px}
@@ -220,12 +223,47 @@ async function waiting() {
   if (r && r.ok && navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});   // his icon's number
 }
 
+// Ref4ree off or on for one computer: his whole switch list, changed for that one, signed with one touch exactly as the
+// approval page signs a switch, and kept by the service for his computers to take (PLAN.md 2026-12-17)
+let switchesKept = null;
+const hexOf = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function switchComputer(switched, name, off, button) {
+  if (!confirm(off ? ws.WORDS.confirmOff(name) : ws.WORDS.confirmOn(name))) return;
+  const was = button.textContent;
+  button.disabled = true; button.textContent = ws.WORDS.switching;
+  try {
+    const at = new Date().toISOString().slice(0, 19) + "+00:00";
+    const keep = (switched.off || []).map((x) => (typeof x === "string" ? { target: x, reason: "", by: "", at: "", until: null } : x))
+      .filter((r) => r.target !== name);
+    if (off) keep.push({ target: name, reason: "Turned off from his own screen", by: "the owner", at, until: null });
+    keep.sort((a, b) => (a.target < b.target ? -1 : a.target > b.target ? 1 : 0));
+    const data = JSON.stringify({ off: keep, at }, null, 1);
+    const what = { purpose: "setting", project: "", key: "workspace:switches.json" };
+    const h = hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data.trim())));
+    const text = inbox.askText(what, h);
+    const g = await navigator.credentials.get({ publicKey: { rpId: location.hostname, userVerification: "required",
+      challenge: await crypto.subtle.digest("SHA-256", text) } });
+    const sig = inbox.askCode(what, h, { authData: inbox.b64(g.response.authenticatorData),
+      clientData: inbox.b64(g.response.clientDataJSON), signature: inbox.b64(g.response.signature) });
+    const r = await fetch(SERVICE + "/switches", { method: "POST",
+      headers: { Authorization: "Bearer " + session, "Content-Type": "application/json" }, body: JSON.stringify({ data, sig, base: switched.at || "" }) });
+    if (!r.ok) throw new Error("the service did not answer");
+    if (!(await r.json()).kept) throw new Error(ws.WORDS.changedMeanwhile);
+    alert(ws.WORDS.switched(name, off));
+    await load();
+  } catch (e) {
+    button.disabled = false; button.textContent = was;
+    alert("Nothing changed: " + (e && e.message ? e.message : e));
+  }
+}
+
 async function load() {
   if (!session) return away();
   const reader = await inbox.kept("reader");
   if (!reader) return away();
   $("updated").textContent = "Loading";
-  const [r, l] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null)]);
+  const [r, l, sw] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null),
+    call("/switches").catch(() => null)]);
   waiting();
   if (r && r.status === 401) { localStorage.removeItem("ref4ree-session"); return away(); }
   if (!r || !r.ok) {
@@ -242,7 +280,12 @@ async function load() {
   }
   const linked = l && l.ok ? (await l.json()).computers || [] : [];
   const now = new Date();
-  model = ws.workspaceModel(opened, linked, now);
+  switchesKept = sw && sw.ok ? await sw.json().catch(() => ({})) : null;
+  let switched = { off: [] };
+  try { if (switchesKept && switchesKept.data) switched = JSON.parse(switchesKept.data); } catch (e) { switched = { off: [] }; }
+  model = ws.workspaceModel(opened, linked, now, switched);
+  // the switch on each card works only once the service has answered with his list, so it never starts from nothing
+  if (switchesKept) model.switchTo = (name, off, button) => switchComputer(switched, name, off, button);
   $("client").textContent = body.login || "";
   $("updated").textContent = "Updated " + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   paint();

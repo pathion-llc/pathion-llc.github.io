@@ -68,24 +68,49 @@ function silentCard(c, now) {
 
 // Everything the four views show, from the reports as they opened here (view null: this device could not open it)
 // and the computers linked to his account. NOW: a Date.
-export function workspaceModel(opened, linked, now) {
+// SWITCHED: his switch list as the service keeps it ({off: [records], at}), or null. A computer switched off is "Off",
+// and what its last report said needs him is not counted: Ref4ree is not checking there (owner, 2026-12-17).
+export function switchedOff(switched, now) {
+  const off = new Map();
+  for (const x of (switched && Array.isArray(switched.off) ? switched.off : [])) {
+    const r = typeof x === "string" ? { target: x, until: null } : x || {};
+    if (typeof r.target !== "string" || r.target.includes(":")) continue;
+    if (r.until && Date.parse(r.until) <= now.getTime()) continue;
+    off.set(r.target, r);
+  }
+  return off;
+}
+
+export function workspaceModel(opened, linked, now, switched = null) {
   const computers = [], projects = [], cards = [], history = [], unread = [];
+  const off = switchedOff(switched, now);
   for (const r of opened) {
     const v = r.view;
-    if (!v || v.v !== 2) { unread.push({ name: r.computer, at: r.at }); continue; }
-    const c = { ...v.computer, name: r.computer };
+    if (!v || v.v !== 2) { unread.push({ name: r.computer, at: r.at, off: off.get(r.computer) || null }); continue; }
+    const c = { ...v.computer, name: r.computer, off: off.get(r.computer) || null };
     c.silent = c.at !== null && now.getTime() / 1000 - c.at >= v.silent_after_h * 3600;
     c.quiet = c.at !== null && now.getTime() / 1000 - c.at >= v.quiet_after_h * 3600;
     computers.push(c);
-    for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet });
-    for (const card of v.cards) cards.push({ computer: c.name, parts: card });
+    for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet, ...(c.off ? { attn: false } : {}) });
+    if (!c.off) for (const card of v.cards) cards.push({ computer: c.name, parts: card });
     for (const e of v.history) history.push({ ...e, computer: e.computer || c.name });
   }
   computers.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  // an approval only ever moves forward, so the computer that reported last knows the newest one: a computer whose own
+  // last report came before it is not "current", whatever that report said (found 2026-12-17: every card said f5f75b4
+  // "current" after 171a310 was approved; PRESSURE_TEST 424)
+  const latest = computers.filter((c) => c.approved && c.at !== null).sort((a, b) => b.at - a.at)[0];
+  for (const c of computers) {
+    if (latest && c.approved && c.approved !== latest.approved && c.version !== latest.approved && !c.behind) {
+      c.approved = latest.approved;
+      c.behind = 1;
+      c.version_words = WORDS.olderThan(c.version, latest.approved);
+    }
+  }
   for (const c of computers) if (c.silent) cards.push({ computer: c.name, parts: silentCard(c, now) });
   history.sort((a, b) => (b.at || 0) - (a.at || 0));
   const reported = new Set([...computers, ...unread].map((c) => c.name));
-  const waiting = (linked || []).filter((l) => !reported.has(l.name)).map((l) => ({ name: l.name }));
+  const waiting = (linked || []).filter((l) => !reported.has(l.name)).map((l) => ({ name: l.name, off: off.get(l.name) || null }));
   const offs = projects.filter((p) => p.off);
   return {
     computers, projects, cards, history, unread, waiting, now,
@@ -121,6 +146,7 @@ export function whyBehind(computers) {
 
 // the pill beside a computer (ref4ree.py, the Computers and Projects tabs)
 export function pillOf(c, now) {
+  if (c.off) return ["p-grey", WORDS.offPill, false];
   return c.silent ? ["p-amber", `No news ${since(c, now)}`, true]
     : c.quiet ? ["p-grey", `Last heard from: ${when(c.at, now)}`, false] : ["p-ok", "Checking", false];
 }
@@ -274,15 +300,29 @@ function computersView(m) {
     if (c.behind) parts.push(h("div", { class: "cs" }, h("p", { style: "font-size:14px;color:#D6D6D2;line-height:1.5" },
       "It catches up by itself after a commit, at most once an hour. To bring it current now:"),
     h("span", { class: "fixline" }, `On ${c.name}, run:`), ...command(c.update_cmd, "Copy the update command")));
-    parts.push(h("div", { class: "onrow" }, h("span", { style: "font-size:14px;color:#D6D6D2;flex:1 1 auto" }, "Checks every commit on this computer")));
-    return h("article", { class: "comp" + (c.silent ? " silent" : "") }, parts);
+    parts.push(switchRow(c, m));
+    return h("article", { class: "comp" + (c.silent && !c.off ? " silent" : "") }, parts);
   });
   for (const u of m.unread) cards.push(h("article", { class: "comp silent" }, h("div", { class: "ch" }, monitor(), h("h3", null, u.name)),
     h("p", { class: "body" }, WORDS.unread)));
   for (const w of m.waiting) cards.push(h("article", { class: "comp" }, h("div", { class: "ch" }, monitor(), h("h3", null, w.name),
-    h("div", { style: "flex:1 1 auto" }), h("span", { class: "pill p-grey" }, WORDS.notYetPill)), h("p", { class: "body" }, WORDS.notYet)));
+    h("div", { style: "flex:1 1 auto" }), h("span", { class: "pill p-grey" }, w.off ? WORDS.offPill : WORDS.notYetPill)),
+  h("p", { class: "body" }, WORDS.notYet), switchRow(w, m)));
   out.push(cards.length ? h("section", { class: "cards", "aria-label": "Computers" }, cards) : h("p", { class: "intro" }, WORDS.noneYet));
   return out;
+}
+
+// Ref4ree off or on for one computer, from his own screen (owner, 2026-12-17: "I ask you if there is a turn referee off,
+// and I don't see that"). The page signs it with his device; the computer follows at its next look, within 5 minutes.
+function switchRow(c, m) {
+  const say = c.off ? WORDS.offSay : WORDS.onSay;
+  const row = h("div", { class: "onrow" }, h("span", { style: "font-size:14px;color:#D6D6D2;flex:1 1 auto" }, say));
+  if (m.switchTo) {
+    const b = h("button", { class: "switchgo", type: "button" }, c.off ? WORDS.turnOn : WORDS.turnOff);
+    b.onclick = () => m.switchTo(c.name, !c.off, b);
+    row.append(b);
+  }
+  return row;
 }
 
 function projectRow(p, m, go) {
@@ -376,6 +416,18 @@ export const WORDS = {
   unread: "Its report could not be opened on this device. It sends a new one after its next commit, at most once an hour.",
   notYet: "Linked to your account. It reports after its next commit, at most once an hour.",
   notYetPill: "Not reported yet",
+  // placeholders, awaiting owner (DEVIATIONS.md 2026-12-17): the off and on switch on each computer card
+  offPill: "Off",
+  onSay: "Checks every commit on this computer",
+  offSay: "Ref4ree is off on this computer: commits go through unchecked",
+  turnOff: "Turn Ref4ree off",
+  turnOn: "Turn Ref4ree on",
+  confirmOff: (name) => `Turn Ref4ree off on ${name}? Commits there go through unchecked until you turn it back on.`,
+  confirmOn: (name) => `Turn Ref4ree back on for ${name}? It checks every commit there again.`,
+  switching: "Confirm with your face, fingerprint or PIN",
+  olderThan: (mine, newest) => `${mine} · not yet on ${newest}`,
+  changedMeanwhile: "another switch was made since this page loaded, and this would undo it. Reload and try again.",
+  switched: (name, off) => `Ref4ree is ${off ? "off" : "on"} for ${name}. It follows within 5 minutes.`,
   failed: "Your workspace could not be loaded just now. Tap Refresh to try again.",
 };
 
