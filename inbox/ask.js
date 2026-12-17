@@ -184,10 +184,6 @@
       more.setAttribute("aria-expanded", String(!whole.hidden));
     };
     card.appendChild(more); card.appendChild(whole);
-    // approved on the approval page, on its own: the one form every copy of Ref4ree checks for these
-    if (what.open && /^https:\/\/pathion-llc\.github\.io\/approve\/#/.test(what.open)) {
-      var go = make("a", "send", "Open to approve"); go.href = what.open; go.target = "_blank"; go.rel = "noopener"; card.appendChild(go);
-    }
     // only a computer that can open his message gives the key it is sealed with
     if (opts.back && what.reply) { sendBack(card, what, opts); }
     return card;
