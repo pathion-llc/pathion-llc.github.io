@@ -192,7 +192,7 @@ async function setUp(done) {
     done();
     say("setupResult", "This device is set up. What your computers send from now on is sealed for it too.", true);
     show();
-  } catch (e) { say("setupResult", "Not set up: " + e.message, false); }
+  } catch (e) { say("setupResult", "Not set up: " + ref4reeWhy(e), false); }
 }
 
 async function computers() {
@@ -220,6 +220,23 @@ async function computers() {
 // Notifications on this device (docs/OWNER_LIST.md A36): the browser's own push, turned on here with one tap.
 const pushable = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// this device's own notice address, so the service tells his other devices an ask is answered and not this one, where
+// he answered it; and this device's own notice for it taken away here (owner, 2026-12-16: "after I approved it, I got
+// another one"; PRESSURE_TEST 401)
+async function myAddress() {
+  try {
+    const reg = pushable ? await navigator.serviceWorker.getRegistration() : null;
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    return sub ? sub.endpoint : null;
+  } catch (e) { return null; }
+}
+async function closeMine(numbers) {
+  try {
+    const reg = pushable ? await navigator.serviceWorker.getRegistration() : null;
+    if (!reg) return;
+    for (const n of numbers) for (const shown of await reg.getNotifications({ tag: "ref4ree-" + n })) shown.close();
+  } catch (e) { /* only his own notice is left on screen */ }
+}
 async function notices() {
   let reg = null, sub = null;
   if (pushable) {
@@ -307,19 +324,20 @@ async function show() {
     const tick = document.createElement("input"); tick.type = "checkbox";
     let row;
     if (what) {
-      // a release, a licence or a new device opens the approval page and is approved there on its own, never ticked
-      row = ref4reeAsk.view(what, { visible, tick: what.open ? null : tick, from: { computer: item.computer, at: item.created_at },
+      // a release, a licence or a new device is ticked and approved here like any other (owner, 2026-12-16)
+      row = ref4reeAsk.view(what, { visible, tick, from: { computer: item.computer, at: item.created_at },
         draft: drafts[item.number] ||= {},
         // it goes the way an approval does, sealed for the computer that asked, and holds no approval
         back: async (code, w) => {
-          const r = await call("/inbox/approve", { approvals: [{ number: item.number, code }], sentBack: true });
+          const r = await call("/inbox/approve", { approvals: [{ number: item.number, code }], sentBack: true, from: (await myAddress()) || undefined });
           if (!r.ok) throw new Error("the service answered " + r.status);
           if (!(await r.json()).approved) throw new Error("this one was already answered");
+          closeMine([item.number]);
           delete drafts[item.number];
           say("approveResult", `Sent back to ${visible(w.name)}. Nothing was approved.`, true);
           show().catch(() => {});
         } });
-      if (!what.open) opened.push({ what, tick });
+      opened.push({ what, tick });
     } else {
       row = document.createElement("section");
       const p = document.createElement("p"); p.textContent = "This was sealed before this device was set up, or was altered. Open it on another of your devices.";
@@ -362,20 +380,47 @@ setInterval(() => {
 setInterval(() => { if (!document.hidden) collectSignIn(); }, 3000);
 collectSignIn();
 $("setupGo").onclick = ref4reeOnce($("setupGo"), "Set up", setUp);
+const MAILBOX = "https://ref4ree-mailbox.pathion.workers.dev";
 const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
   $("approveResult").textContent = "";
   try {
-    const list = await inbox.listOf(opened.filter((o) => o.tick.checked).map((o) => o.what));
-    const assertion = await touch(await crypto.subtle.digest("SHA-256", list.text));
-    const r = await call("/inbox/approve", { approvals: inbox.codes(list, assertion) });
-    if (!r.ok) throw new Error("the service answered " + r.status);
-    // what the service took, not what was ticked: one answered meanwhile on another device is said so (PRESSURE_TEST 396)
-    const took = Number((await r.json()).approved) || 0, already = list.items.length - took;
+    const ticked = opened.filter((o) => o.tick.checked).map((o) => o.what);
+    const mine = ticked.filter((w) => !w.open), asks = ticked.filter((w) => w.open);
+    // what his device is asked to sign, each with what is done with his touch; it is asked one at a time
+    const signs = [];
+    if (mine.length) {
+      // a project's asks: one list, one touch, all of them (A34)
+      const list = await inbox.listOf(mine);
+      signs.push({ text: list.text, sent: async (assertion) => {
+        const r = await call("/inbox/approve", { approvals: inbox.codes(list, assertion), from: (await myAddress()) || undefined });
+        if (!r.ok) throw new Error("the service answered " + r.status);
+        closeMine(mine.map((w) => w.number));
+        return Number((await r.json()).approved) || 0;
+      } });
+    }
+    for (const what of asks) {
+      // a release, a licence or a new device: signed on its own, as the approval page signs it, and sent to the box
+      // the builder's command waits on; then his inbox is told, as the approval page tells it
+      const h = await inbox.itemHash(what);
+      signs.push({ text: inbox.askText(what, h), sent: async (assertion) => {
+        const r = await fetch(MAILBOX + "/box/" + encodeURIComponent(what.number), { method: "PUT",
+          headers: { "Content-Type": "text/plain" }, body: inbox.askCode(what, h, assertion) });
+        if (!r.ok) throw new Error("the mailbox answered " + r.status);
+        await fetch(SERVICE + "/inbox/answered", { method: "POST", headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ number: what.number, sentBack: false, from: (await myAddress()) || undefined }) }).catch(() => {});
+        closeMine([what.number]);
+        return 1;
+      } });
+    }
+    let took = 0;
+    for (const sign of signs) { took += await sign.sent(await touch(await crypto.subtle.digest("SHA-256", sign.text))); }
+    // what was taken, not what was ticked: one answered meanwhile on another device is said so (PRESSURE_TEST 396)
+    const already = ticked.length - took;
     say("approveResult", already > 0
       ? `Approved ${took}. ${already === 1 ? "1 was" : already + " were"} already answered on another device.`
       : `Approved ${took}. Your builders carry on by themselves.`, took > 0);
     opened = [];                                       // approved: none of them can be approved a second time
-  } catch (e) { say("approveResult", "Not approved: " + e.message, false); return; }
+  } catch (e) { say("approveResult", "Not approved: " + ref4reeWhy(e), false); return; }
   await show().catch(() => {});
 });
 $("approveGo").onclick = async () => { await approveTicked(); count(); };
