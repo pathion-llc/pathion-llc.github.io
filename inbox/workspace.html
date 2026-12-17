@@ -170,7 +170,7 @@ dialog{padding:0;border:0;background:transparent;max-width:600px;width:calc(100%
       <a href="#computers" data-view="computers">Computers</a>
       <a href="#projects" data-view="projects">Projects</a>
       <a href="#history" data-view="history">History</a>
-      <a href="./#approvals">Approvals</a>
+      <a href="./#approvals">Approvals<span class="count" id="apprCount" hidden><img src="ref-amber.png" alt=""><span id="apprN"></span><span class="sr"> waiting for you</span></span></a>
       <a href="./#settings">Settings</a>
     </nav>
     <span class="repo"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#A8A8A4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 018 0v4"></path></svg><span>Sealed for your devices only</span></span>
@@ -211,12 +211,22 @@ function paint() {
   ws.draw($("main"), model, view, state, go);
 }
 
+// the Approvals tab shows, in amber, how many approvals wait for him (owner, 2026-12-17)
+async function waiting() {
+  const r = await call("/inbox").catch(() => null);
+  const n = r && r.ok ? ((await r.json()).items || []).length : 0;
+  $("apprCount").hidden = !n;
+  $("apprN").textContent = n || "";
+  if (r && r.ok && navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});   // his icon's number
+}
+
 async function load() {
   if (!session) return away();
   const reader = await inbox.kept("reader");
   if (!reader) return away();
   $("updated").textContent = "Loading";
   const [r, l] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null)]);
+  waiting();
   if (r && r.status === 401) { localStorage.removeItem("ref4ree-session"); return away(); }
   if (!r || !r.ok) {
     $("updated").textContent = "Not updated";

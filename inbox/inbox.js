@@ -63,7 +63,7 @@ export async function itemHash(what) {
 }
 
 export function itemText(what, h) {
-  if (!["file", "excuse"].includes(what.purpose)) throw new Error("unknown purpose");
+  if (!["file", "excuse", "setting"].includes(what.purpose)) throw new Error("unknown purpose");
   return enc.encode(`ref4ree ${what.purpose}\n${what.project}\n${what.key}\n${h}\n`);
 }
 

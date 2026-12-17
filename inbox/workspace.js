@@ -39,7 +39,8 @@ export function histTime(t, g) {
 }
 
 // ref4ree.py _ws_subline: never "every project is protected" while something is switched off, or not on GitHub
-export function subline(n, off, unguarded) {
+export function subline(n, off, unguarded, computers = 1) {
+  if (!computers) return "No computer has reported to your workspace yet, so nothing here is shown as checked.";
   if (n) return "Everything else is checked and up to date." + (off ? ` ${off} switched off: see below.` : "");
   if (off) return `Nothing needs you, but ${off} ${off === 1 ? "is" : "are"} switched off: commits there are not checked.`;
   if (unguarded) {
@@ -52,8 +53,13 @@ export function subline(n, off, unguarded) {
 
 // The card a computer silent too long gets (ref4ree.py, the page's "silent" card): made here, as a silent computer
 // sends nothing. Its words about what it last ran and how to update it are the computer's own.
+// ref4ree.py _ws_since: "since Monday 20:38"
+export function since(c, now) {
+  return "since " + inSentence(when(c.at, now));
+}
+
 function silentCard(c, now) {
-  return [["chip", "No news"], ["h3", `No news from ${c.name} for ${c.silent_days} days`],
+  return [["chip", "No news"], ["h3", `No news from ${c.name} ${since(c, now)}`],
     ["where", `Last heard from: ${when(c.at, now)}`],
     ["p", "Check it is switched on and Ref4ree is still installed." + c.silent_said],
     ["fixline", `Fix: update it. On ${c.name}, run:`], ["cmd", c.update_cmd],
@@ -68,8 +74,7 @@ export function workspaceModel(opened, linked, now) {
     const v = r.view;
     if (!v || v.v !== 2) { unread.push({ name: r.computer, at: r.at }); continue; }
     const c = { ...v.computer, name: r.computer };
-    c.silent_days = c.at === null ? 0 : Math.floor((now.getTime() / 1000 - c.at) / 86400);
-    c.silent = c.at !== null && c.silent_days >= v.silent_after_days;
+    c.silent = c.at !== null && now.getTime() / 1000 - c.at >= v.silent_after_h * 3600;
     c.quiet = c.at !== null && now.getTime() / 1000 - c.at >= v.quiet_after_h * 3600;
     computers.push(c);
     for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet });
@@ -95,7 +100,7 @@ export function workspaceModel(opened, linked, now) {
 export function computersNote(m) {
   const recent = m.computers.filter((c) => c.at !== null && !c.quiet).length;
   return `${recent} reported today` + m.computers.filter((c) => c.quiet).map((c) => ` · ${c.name} `
-    + (c.silent ? `silent ${c.silent_days} days` : when(c.at, m.now).split(" ")[0])).join("");
+    + (c.silent ? `silent ${since(c, m.now)}` : when(c.at, m.now).split(" ")[0])).join("");
 }
 
 // ref4ree.py _ws_why_behind: the line under "N of M computers current"
@@ -116,7 +121,7 @@ export function whyBehind(computers) {
 
 // the pill beside a computer (ref4ree.py, the Computers and Projects tabs)
 export function pillOf(c, now) {
-  return c.silent ? ["p-amber", `No news for ${c.silent_days} days`, true]
+  return c.silent ? ["p-amber", `No news ${since(c, now)}`, true]
     : c.quiet ? ["p-grey", `Last heard from: ${when(c.at, now)}`, false] : ["p-ok", "Checking", false];
 }
 
@@ -216,10 +221,10 @@ function homeView(m) {
   const n = m.attention;
   const panel = h("div", { class: "panel " + (n ? "need" : "clear") },
     n ? h("img", { class: "ref", src: "ref-black.png", alt: "" }) : null,
-    h("span", { class: "label" }, n ? "Needs you" : "All clear"),
+    h("span", { class: "label" }, n ? "Needs you" : m.computers.length ? "All clear" : "Waiting"),
     h("h1", { style: "display:flex;flex-direction:column;gap:6px" }, h("span", { class: "n88" }, n),
       h("span", { style: "font-size:17px;font-weight:700" }, n === 1 ? "thing needs you" : "things need you")),
-    h("span", { style: "font-size:14px;font-weight:500;line-height:1.45" }, subline(n, m.off, m.unguarded)));
+    h("span", { style: "font-size:14px;font-weight:500;line-height:1.45" }, subline(n, m.off, m.unguarded, m.computers.length)));
   const tile = (label, count, small, href, cls) => h("a", { class: "card" + (cls || ""), href }, h("span", { class: "label" }, label),
     h("span", { class: "n64" }, count), h("small", null, small));
   const out = [h("section", { class: "summary", "aria-label": "Summary" }, panel,
@@ -334,7 +339,7 @@ function projectsView(m, state, go) {
         h("div", { class: "gh" }, monitor(), h("h2", null, c.name), h("span", { style: "font-size:14px;color:#A8A8A4" }, c.system),
           h("div", { style: "flex:1 1 auto" }), h("span", { style: "font-size:14px;color:#A8A8A4" }, `${allp.length} project${allp.length === 1 ? "" : "s"}`),
           k ? h("span", { class: "badge" }, amber(), `${k} need${k === 1 ? "s" : ""} attention`) : null, h("span", { class: "pill " + pc }, warn ? amber() : null, pw)),
-        c.quiet ? h("div", { class: "stale" }, `Shown as of its last report, ${when(c.at, m.now)}.`) : null,
+        c.quiet ? h("div", { class: "stale" }, `Shown as of its last report, ${inSentence(when(c.at, m.now))}.`) : null,
         vis.map((p) => projectRow(p, m, go))));
     }
     list.replaceChildren(...(groups.length ? groups : [h("div", { class: "list", style: "padding:24px 20px;color:#A8A8A4" }, "No projects match.")]));

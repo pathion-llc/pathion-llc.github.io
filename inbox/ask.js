@@ -43,10 +43,11 @@
   // a Ref4ree release is asked by Ref4ree itself, with no builder's note
   function isRelease(what) { return what.project === "pathion-llc/ref4ree-release" && what.key === "release.txt"; }
   // asked by Ref4ree itself, outside any project: a release, a licence, a new device
-  function isOwn(what) { return isRelease(what) || what.purpose === "licence" || what.purpose === "device"; }
+  function isOwn(what) { return isRelease(what) || what.purpose === "licence" || what.purpose === "device" || what.purpose === "setting"; }
   function ours(what) {
     if (isRelease(what)) { return ["New Ref4ree release", "Once approved, every project's GitHub check runs this release."]; }
     if (what.purpose === "licence") { return ["Ref4ree licence", "A product licence. Whoever holds it can use Ref4ree without paying."]; }
+    if (what.purpose === "setting") { return ["Workspace switch", "Which computers and projects Ref4ree checks is changing."]; }
     if (what.purpose === "device") { return ["New device", "Another device that approves as you do. Approve only if you set it up yourself just now."]; }
     if (what.purpose === "excuse") { return KINDS[kindOf(what)] || ["Exception", "The builder asks Ref4ree to let this change through."]; }
     return what.new === null ? ["Protected file removed", "A file you protected is being deleted."]

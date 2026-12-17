@@ -68,6 +68,10 @@ footer b{color:#D6D6D2;font-weight:600}
 .tablink{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;border-radius:8px;font-size:15px;font-weight:600;text-decoration:none}
 .tab{display:flex;flex-direction:column;gap:24px}
 @media (max-width:480px){h1{font-size:28px}.sealed{display:none}}
+.count{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font-size:12px;font-weight:700;color:#FFB020;background:#2A1F0A;border:1px solid #5A4316;border-radius:999px;padding:2px 8px 2px 6px;vertical-align:middle}
+.count img{height:14px;width:auto;display:block}
+.count[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 <link rel="stylesheet" href="ask.css">
 </head>
@@ -86,7 +90,7 @@ footer b{color:#D6D6D2;font-weight:600}
 
   <div id="tabs" class="tabs" role="tablist" hidden>
     <a id="tabWorkspace" class="tablink" href="workspace.html">Workspace</a>
-    <button role="tab" id="tabApprovals" data-tab="approvals" aria-selected="true">Approvals</button>
+    <button role="tab" id="tabApprovals" data-tab="approvals" aria-selected="true">Approvals<span class="count" id="apprCount" hidden><img src="ref-amber.png" alt=""><span id="apprN"></span><span class="sr"> waiting for you</span></span></button>
     <button role="tab" id="tabSettings" data-tab="settings" aria-selected="false">Settings</button>
   </div>
 
@@ -380,6 +384,9 @@ async function show() {
   const r = await call("/inbox");
   if (r.status === 401) { localStorage.removeItem("ref4ree-session"); location.reload(); return; }
   const { items } = await r.json();
+  $("apprCount").hidden = !items.length;           // in amber on the tab: how many wait for him (owner, 2026-12-17)
+  $("apprN").textContent = items.length || "";
+  if (navigator.setAppBadge) (items.length ? navigator.setAppBadge(items.length) : navigator.clearAppBadge()).catch(() => {});   // his icon's number
   opened = [];
   $("items").replaceChildren();
   for (const item of items) {
@@ -449,17 +456,34 @@ const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
   $("approveResult").textContent = "";
   try {
     const ticked = opened.filter((o) => o.tick.checked).map((o) => o.what);
-    const mine = ticked.filter((w) => !w.open), asks = ticked.filter((w) => w.open);
+    // a workspace switch joins the one list too, sent to the box its command waits on (owner, 2026-12-17: three
+    // switch-offs asked "three different fingerprints")
+    const switches = ticked.filter((w) => w.open && w.purpose === "setting");
+    const mine = ticked.filter((w) => !w.open), asks = ticked.filter((w) => w.open && w.purpose !== "setting");
     // what his device is asked to sign, each with what is done with his touch; it is asked one at a time
     const signs = [];
-    if (mine.length) {
-      // a project's asks: one list, one touch, all of them (A34)
-      const list = await inbox.listOf(mine);
+    if (mine.length || switches.length) {
+      // a project's asks and his switches: one list, one touch, all of them (A34)
+      const list = await inbox.listOf([...mine, ...switches]);
       signs.push({ text: list.text, sent: async (assertion) => {
-        const r = await call("/inbox/approve", { approvals: inbox.codes(list, assertion), from: (await myAddress()) || undefined });
-        if (!r.ok) throw new Error("the service answered " + r.status);
-        closeMine(mine.map((w) => w.number));
-        return Number((await r.json()).approved) || 0;
+        const all = inbox.codes(list, assertion);
+        let took = 0;
+        const own = all.filter((c) => mine.some((w) => w.number === c.number));
+        if (own.length) {
+          const r = await call("/inbox/approve", { approvals: own, from: (await myAddress()) || undefined });
+          if (!r.ok) throw new Error("the service answered " + r.status);
+          took += Number((await r.json()).approved) || 0;
+        }
+        for (const c of all.filter((c) => switches.some((w) => w.number === c.number))) {
+          const r = await fetch(MAILBOX + "/box/" + encodeURIComponent(c.number), { method: "PUT",
+            headers: { "Content-Type": "text/plain" }, body: c.code });
+          if (!r.ok) throw new Error("the mailbox answered " + r.status);
+          await fetch(SERVICE + "/inbox/answered", { method: "POST", headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify({ number: c.number, sentBack: false, from: (await myAddress()) || undefined }) }).catch(() => {});
+          took += 1;
+        }
+        closeMine([...mine, ...switches].map((w) => w.number));
+        return took;
       } });
     }
     for (const what of asks) {

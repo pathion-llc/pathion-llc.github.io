@@ -4,6 +4,17 @@
 function noticeShown(data) {
   // a test he sent himself from the inbox page: it says so, and never stands in for a real one
   if (data && data.test === true) return { title: "Ref4ree", options: { body: "Test notification: notifications reach this device.", tag: "ref4ree-test", icon: "home-192.png", badge: "icon.png" } };
+  // a computer that stopped reporting (2026-12-17): its name and when it last reported; tapping it opens his workspace.
+  // Wording: proposed decision, awaiting owner
+  if (data && data.silent && typeof data.silent.computer === "string") {
+    const gone = Math.max(0, Date.now() / 1000 - Number(data.silent.since || 0));
+    const hours = Math.floor(gone / 3600), days = Math.floor(gone / 86400);
+    const long = days >= 2 ? `${days} days` : hours === 1 ? "1 hour" : `${hours} hours`;
+    const name = data.silent.computer.slice(0, 80);
+    return { title: "Ref4ree", options: { body: `No news from ${name} for ${long}. Check it is switched on and Ref4ree is still running.`,
+                                          tag: "ref4ree-silent-" + name.replace(/[^A-Za-z0-9_-]/g, "-"), renotify: true,
+                                          icon: "home-192.png", badge: "icon.png", data: { open: "workspace.html" } } };
+  }
   const n = Math.max(0, Math.floor(Number(data && data.waiting) || 0));
   const body = n === 1 ? "1 approval is waiting for you." : n > 1 ? `${n} approvals are waiting for you.` : "Something is waiting for you.";
   // each request its own notice on screen, so one never takes another's place (PRESSURE_TEST 374)
@@ -17,6 +28,20 @@ function noticeShown(data) {
                                           icon: "home-192.png", badge: "icon.png" } };
   }
   return { title: "Ref4ree", options: { body, tag: item ? `ref4ree-${item}` : "ref4ree-waiting", renotify: true, icon: "home-192.png", badge: "icon.png" } };
+}
+
+// the number on Ref4ree's icon on his home screen: how many approvals wait for him (owner, 2026-12-17: for every
+// customer). Every notice from the service carries that count; a test notice is not one, and changes nothing.
+function badgeOf(data) {
+  if (!data || data.test === true || data.waiting === undefined) return null;
+  return Math.max(0, Math.floor(Number(data.waiting) || 0));
+}
+
+async function setBadge(n) {
+  try {
+    if (n === null || !self.navigator || !self.navigator.setAppBadge) return;
+    if (n > 0) await self.navigator.setAppBadge(n); else await self.navigator.clearAppBadge();
+  } catch { /* the icon keeps its number; the notice still shows */ }
 }
 
 const SERVICE = "https://ref4ree-service.pathion.workers.dev";
@@ -51,6 +76,7 @@ self.addEventListener("push", (event) => {
   try { data = event.data ? event.data.json() : null; } catch { data = null; }
   const { title, options } = noticeShown(data);
   event.waitUntil((async () => {
+    await setBadge(badgeOf(data));
     if (!(await wanted(data, options.tag))) return;
     await self.registration.showNotification(title, options);
     await sayShown(data);
@@ -61,7 +87,11 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (open.length) return open[0].focus();
-    return self.clients.openWindow("./");
+    const to = event.notification.data && event.notification.data.open === "workspace.html" ? "workspace.html" : "./";
+    if (open.length) {
+      if (to !== "./" && open[0].navigate) return open[0].navigate(to).then((c) => (c || open[0]).focus());
+      return open[0].focus();
+    }
+    return self.clients.openWindow(to);
   })());
 });
