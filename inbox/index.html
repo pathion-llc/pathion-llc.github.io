@@ -62,6 +62,11 @@ footer b{color:#D6D6D2;font-weight:600}
 .pc:first-child{border-top:0;padding-top:0}
 .pc b{display:block;font-size:16px;overflow-wrap:anywhere}.pc span{font-size:13px;color:#A8A8A4}
 .pc button{width:auto;flex:0 0 auto;min-height:40px;padding:0 16px;background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;font-size:14px;font-weight:600}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs[hidden],div[hidden]{display:none}
+.tabs button{width:auto;min-height:40px;padding:0 16px;background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;font-size:15px;font-weight:600}
+.tabs button[aria-selected="true"]{background:#FFFFFF;color:#0B0B0B;border-color:#FFFFFF}
+.tablink{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;background:#161616;color:#F4F4F2;border:1px solid #3A3A3A;border-radius:8px;font-size:15px;font-weight:600;text-decoration:none}
+.tab{display:flex;flex-direction:column;gap:24px}
 @media (max-width:480px){h1{font-size:28px}.sealed{display:none}}
 </style>
 <link rel="stylesheet" href="ask.css">
@@ -77,6 +82,12 @@ footer b{color:#D6D6D2;font-weight:600}
   <div class="top">
     <h1 id="heading">Your approvals</h1>
     <p id="intro" class="intro">What your builders are waiting for you to approve. Tick what you approve and confirm once with your face, fingerprint or PIN. Your builders carry on by themselves.</p>
+  </div>
+
+  <div id="tabs" class="tabs" role="tablist" hidden>
+    <a id="tabWorkspace" class="tablink" href="workspace.html">Workspace</a>
+    <button role="tab" id="tabApprovals" data-tab="approvals" aria-selected="true">Approvals</button>
+    <button role="tab" id="tabSettings" data-tab="settings" aria-selected="false">Settings</button>
   </div>
 
   <section id="signin" class="next" hidden>
@@ -98,6 +109,7 @@ footer b{color:#D6D6D2;font-weight:600}
     <p id="setupResult" class="result"></p>
   </section>
 
+  <div id="tab-approvals" class="tab">
   <section id="empty" class="empty" hidden>
     <img src="icon.png" alt="">
     <h2>Nothing is waiting for you</h2>
@@ -109,6 +121,9 @@ footer b{color:#D6D6D2;font-weight:600}
     <button id="approveGo" disabled>Approve ticked</button>
   </div>
   <p id="approveResult" class="result"></p>
+  </div>
+
+  <div id="tab-settings" class="tab" hidden>
 
   <section id="notices" hidden>
     <p class="label">Notifications</p>
@@ -133,6 +148,7 @@ footer b{color:#D6D6D2;font-weight:600}
     <p class="meta">Unlinking a computer frees its place. It stops sending approvals here until it is linked again.</p>
     <p id="unlinkResult" class="result"></p>
   </section>
+  </div>
 
   <footer><img src="icon.png" alt=""><span><b>Ref4ree</b> checks an AI agent's work before it is committed, and asks you only when a decision is yours. What your computers send here is sealed so only your own devices can read it.<br>Built by Pathion LLC</span></footer>
 </main>
@@ -168,22 +184,8 @@ const call = (path, body) => fetch(SERVICE + path, { method: body ? "POST" : "GE
   headers: { Authorization: "Bearer " + session, ...(body ? { "Content-Type": "application/json" } : {}) },
   body: body ? JSON.stringify(body) : undefined });
 
-// this device's reading key, kept in the browser; its private half can never be taken out of it
-function store() {
-  return new Promise((ok, fail) => {
-    const r = indexedDB.open("ref4ree-inbox", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("keys");
-    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
-  });
-}
-async function kept(name, value) {
-  const db = await store();
-  return new Promise((ok, fail) => {
-    const t = db.transaction("keys", value === undefined ? "readonly" : "readwrite").objectStore("keys");
-    const r = value === undefined ? t.get(name) : t.put(value, name);
-    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
-  });
-}
+// this device's reading key, kept in the browser (inbox.js kept, shared with the workspace page)
+const kept = inbox.kept;
 
 async function touch(challenge) {
   const g = await navigator.credentials.get({ publicKey: { rpId: location.hostname, challenge, userVerification: "required" } });
@@ -340,6 +342,26 @@ async function choices() {
   $("choices").hidden = false;
 }
 
+// One screen, three tabs (PLAN.md 2026-12-17): his workspace, his approvals, his settings. Approvals opens first, as a
+// notice brings him to it. The words are placeholders (DEVIATIONS.md).
+const TAB_WORDS = {
+  approvals: ["Your approvals", $("intro").textContent],
+  settings: ["Settings", "Which requests ask you, notifications on this device, and your linked computers."],
+};
+const TABS = { approvals: "tabApprovals", settings: "tabSettings" };
+function tabs() {
+  const pick = (name) => {
+    for (const [t, id] of Object.entries(TABS)) { $(id).setAttribute("aria-selected", String(t === name)); $("tab-" + t).hidden = t !== name; }
+    $("heading").textContent = TAB_WORDS[name][0];
+    $("intro").textContent = TAB_WORDS[name][1];
+  };
+  for (const [t, id] of Object.entries(TABS)) $(id).onclick = () => pick(t);
+  $("tabWorkspace").href = "workspace.html" + location.search;
+  // once: a redraw keeps his tab. The workspace page's Settings link opens Settings.
+  if (!$("tabs").dataset.on) { $("tabs").dataset.on = "yes"; pick(location.hash === "#settings" ? "settings" : "approvals"); }
+  $("tabs").hidden = false;
+}
+
 let opened = [];
 const LOOK_EVERY = 15000;                              // how often an open page looks for asks answered elsewhere
 const drafts = {};                                     // what he is writing to send back, kept while the list is drawn again
@@ -354,6 +376,7 @@ async function show() {
   if (!reader) { $("notices").hidden = true; return; }
   notices();
   choices();
+  tabs();
   const r = await call("/inbox");
   if (r.status === 401) { localStorage.removeItem("ref4ree-session"); location.reload(); return; }
   const { items } = await r.json();

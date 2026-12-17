@@ -194,3 +194,18 @@ export async function choiceText(data) {
 export function choiceCode(h, assertion) {
   return JSON.stringify({ key: CHOICE_KEY, h, ...assertion });
 }
+
+// This device's reading key and other things kept in the browser, by NAME; with VALUE, keeps it. The private half of a
+// reading key can never be taken out of the browser. The approvals page and the workspace page both read it here.
+export async function kept(name, value) {
+  const db = await new Promise((ok, fail) => {
+    const r = indexedDB.open("ref4ree-inbox", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("keys");
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+  return new Promise((ok, fail) => {
+    const t = db.transaction("keys", value === undefined ? "readonly" : "readwrite").objectStore("keys");
+    const r = value === undefined ? t.get(name) : t.put(value, name);
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+  });
+}

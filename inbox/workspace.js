@@ -1,0 +1,382 @@
+// His workspace on his screen (PLAN.md 2026-12-17, step 3): the workspace page his PC shows, with its Home, Computers,
+// Projects and History, drawn here from each linked computer's latest report as it opened on this device. Every word
+// about a project or a card is the computer's own, worked out there by the code the PC page uses (ref4ree.py
+// workspace_view); this file only puts the computers together and says times as of now. The few rules it holds itself
+// are the PC page's, copied, and tests/test_workspace_screen.py holds each copy to the original.
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+  "November", "December"];
+const pad = (n) => String(n).padStart(2, "0");
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const daysBetween = (d, now) => Math.round((midnight(now) - midnight(d)) / 86400000);
+const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// ref4ree.py _ws_when: "Today 15:14", "Yesterday 17:05", "Wednesday 13:02" within a week, else "21 Oct 13:02"
+export function when(t, now) {
+  if (t === null || t === undefined) return "never";
+  const d = new Date(t * 1000), days = daysBetween(d, now);
+  const day = days === 0 ? "Today" : days === 1 ? "Yesterday" : days > 1 && days < 7 ? DAYS[d.getDay()]
+    : `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+  return `${day} ${clock(d)}`;
+}
+
+// ref4ree.py _ws_in_sentence
+export const inSentence = (text) => text.startsWith("Today") || text.startsWith("Yesterday")
+  ? text[0].toLowerCase() + text.slice(1) : text;
+
+// ref4ree.py _ws_group
+export function group(t, now) {
+  const d = new Date(t * 1000), days = daysBetween(d, now);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "Earlier this week"
+    : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+// the time beside an event in History: the clock today and yesterday, the weekday too further back
+export function histTime(t, g) {
+  const d = new Date(t * 1000);
+  return g === "Today" || g === "Yesterday" ? clock(d) : `${DAYS[d.getDay()].slice(0, 3)} ${clock(d)}`;
+}
+
+// ref4ree.py _ws_subline: never "every project is protected" while something is switched off, or not on GitHub
+export function subline(n, off, unguarded) {
+  if (n) return "Everything else is checked and up to date." + (off ? ` ${off} switched off: see below.` : "");
+  if (off) return `Nothing needs you, but ${off} ${off === 1 ? "is" : "are"} switched off: commits there are not checked.`;
+  if (unguarded) {
+    const one = unguarded === 1;
+    return `Nothing needs you. Every commit is checked on its computer; ${unguarded} ${one ? "project is" : "projects are"} `
+      + `not on GitHub, so nothing checks ${one ? "its" : "their"} pushes a second time.`;
+  }
+  return "Every computer is checking and every project is protected.";
+}
+
+// The card a computer silent too long gets (ref4ree.py, the page's "silent" card): made here, as a silent computer
+// sends nothing. Its words about what it last ran and how to update it are the computer's own.
+function silentCard(c, now) {
+  return [["chip", "No news"], ["h3", `No news from ${c.name} for ${c.silent_days} days`],
+    ["where", `Last heard from: ${when(c.at, now)}`],
+    ["p", "Check it is switched on and Ref4ree is still installed." + c.silent_said],
+    ["fixline", `Fix: update it. On ${c.name}, run:`], ["cmd", c.update_cmd],
+    ["after", "It updates only the computer it runs on. If it is off, switch it on first."]];
+}
+
+// Everything the four views show, from the reports as they opened here (view null: this device could not open it)
+// and the computers linked to his account. NOW: a Date.
+export function workspaceModel(opened, linked, now) {
+  const computers = [], projects = [], cards = [], history = [], unread = [];
+  for (const r of opened) {
+    const v = r.view;
+    if (!v || v.v !== 2) { unread.push({ name: r.computer, at: r.at }); continue; }
+    const c = { ...v.computer, name: r.computer };
+    c.silent_days = c.at === null ? 0 : Math.floor((now.getTime() / 1000 - c.at) / 86400);
+    c.silent = c.at !== null && c.silent_days >= v.silent_after_days;
+    c.quiet = c.at !== null && now.getTime() / 1000 - c.at >= v.quiet_after_h * 3600;
+    computers.push(c);
+    for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet });
+    for (const card of v.cards) cards.push({ computer: c.name, parts: card });
+    for (const e of v.history) history.push({ ...e, computer: e.computer || c.name });
+  }
+  computers.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const c of computers) if (c.silent) cards.push({ computer: c.name, parts: silentCard(c, now) });
+  history.sort((a, b) => (b.at || 0) - (a.at || 0));
+  const reported = new Set([...computers, ...unread].map((c) => c.name));
+  const waiting = (linked || []).filter((l) => !reported.has(l.name)).map((l) => ({ name: l.name }));
+  const offs = projects.filter((p) => p.off);
+  return {
+    computers, projects, cards, history, unread, waiting, now,
+    attention: cards.length,
+    protectedCount: projects.filter((p) => p.protected).length,
+    unguarded: projects.filter((p) => p.unguarded).length,
+    off: offs.length,
+  };
+}
+
+// the line under the Computers count (ref4ree.py, the Home tab's "cnote")
+export function computersNote(m) {
+  const recent = m.computers.filter((c) => c.at !== null && !c.quiet).length;
+  return `${recent} reported today` + m.computers.filter((c) => c.quiet).map((c) => ` · ${c.name} `
+    + (c.silent ? `silent ${c.silent_days} days` : when(c.at, m.now).split(" ")[0])).join("");
+}
+
+// ref4ree.py _ws_why_behind: the line under "N of M computers current"
+export function whyBehind(computers) {
+  const behind = computers.filter((c) => c.behind), unsaid = computers.filter((c) => !c.approved && !c.behind);
+  const out = [];
+  if (behind.length) {
+    const one = behind.length === 1;
+    out.push(`${behind.map((c) => c.name).join(", ")} ${one ? "is" : "are"} behind: ${one ? "it has" : "they have"} not committed since the approval.`);
+  }
+  if (unsaid.length) {
+    const one = unsaid.length === 1;
+    out.push(`${unsaid.map((c) => c.name).join(", ")} ${one ? "does" : "do"} not say which version ${one ? "it runs" : "they run"} `
+      + `against the approval, so ${one ? "it is" : "they are"} not counted as current.`);
+  }
+  return out.join(" ") || "Every computer runs it.";
+}
+
+// the pill beside a computer (ref4ree.py, the Computers and Projects tabs)
+export function pillOf(c, now) {
+  return c.silent ? ["p-amber", `No news for ${c.silent_days} days`, true]
+    : c.quiet ? ["p-grey", `Last heard from: ${when(c.at, now)}`, false] : ["p-ok", "Checking", false];
+}
+
+// what History lists: every event and commit never checked; every commit too when asked; one project's when chosen
+export function historyShown(m, { all = false, project = "", computer = "" } = {}) {
+  const items = project ? m.history.filter((e) => e.project === project && (!computer || e.computer === computer))
+    : m.history.filter((e) => all || e.kind === "event" || e.kind === "unjudged");
+  const groups = [];
+  for (const e of items) {
+    if (e.at === null || e.at === undefined) continue;
+    const g = group(e.at, m.now);
+    if (!groups.length || groups[groups.length - 1].name !== g) groups.push({ name: g, items: [] });
+    groups[groups.length - 1].items.push({ ...e, time: histTime(e.at, g) });
+  }
+  return groups;
+}
+
+// ---- Drawing. Everything a computer sent is set as text, never as markup.
+
+const SVG = "http://www.w3.org/2000/svg";
+function icon(paths, size = 22, color = "#A8A8A4", width = "1.8") {
+  const s = document.createElementNS(SVG, "svg");
+  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: color,
+    "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(k, v);
+  for (const [tag, attrs] of paths) {
+    const e = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    s.appendChild(e);
+  }
+  return s;
+}
+export const monitor = () => icon([["rect", { x: 3, y: 4, width: 18, height: 12, rx: 2 }], ["path", { d: "M8 20h8" }],
+  ["path", { d: "M12 16v4" }]]);
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false)
+    e.appendChild(typeof kid === "string" || typeof kid === "number" ? document.createTextNode(String(kid)) : kid);
+  return e;
+}
+const amber = () => h("img", { src: "ref-amber.png", alt: "" });
+
+// a command with its Copy button, as on the PC page
+function command(cmd, label) {
+  const code = h("code", { class: "cmd" }, cmd);
+  const said = h("span", { class: "blocked", role: "status", hidden: true },
+    "Your browser blocked copying. The command above is selected: press Ctrl+C, or ⌘C on a Mac.");
+  const go = h("button", { type: "button", class: "white" }, label || "Copy the command");
+  go.onclick = async () => {
+    try { await navigator.clipboard.writeText(cmd); go.textContent = "Copied"; setTimeout(() => { go.textContent = label || "Copy the command"; }, 2000); }
+    catch (e) {
+      const r = document.createRange(); r.selectNodeContents(code);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); said.hidden = false;
+    }
+  };
+  return [code, go, said];
+}
+
+function chip(cls, words) {
+  return h("span", { class: "chip " + cls }, cls === "c-amber" ? amber() : null, words);
+}
+
+// one card of what needs attention, in the PC page's layout: chips, title and where; what it is; the fix
+function attentionCard(card, now) {
+  const chips = [], mid = [], side = [];
+  let title = "", where = "";
+  const parts = card.parts;
+  for (let i = 0; i < parts.length; i++) {
+    const [kind, text] = parts[i];
+    if (kind === "when") continue;
+    const next = parts[i + 1];
+    const said = next && next[0] === "when" ? text + inSentence(when(Date.parse(next[1]) / 1000, now)) : text;
+    if (kind.startsWith("chip")) chips.push(chip(kind.split(" ")[1] || "c-amber", said));
+    else if (kind === "h3") title = said;
+    else if (kind === "where") where = said;
+    else if (kind === "p") mid.push(h("p", { class: "body" }, said));
+    else if (kind === "ids") mid.push(h("code", { class: "ids" }, said));
+    else if (kind === "pre") mid.push(h("pre", { class: "ids", style: "white-space:pre-wrap;overflow-x:auto;max-height:420px;overflow-y:auto" }, said));
+    else if (kind === "fixline") side.push(h("span", { class: "fixline" }, said));
+    else if (kind === "cmd") side.push(...command(said, "Copy the command"));
+    else if (kind === "after") side.push(h("span", { class: "after" }, said));
+  }
+  return h("article", { class: "att" }, h("div", { class: "attbox" }, amber()),
+    h("div", { class: "mid" }, h("div", { class: "chips" }, chips),
+      h("div", { class: "titlerow" }, h("h3", null, title), where ? h("span", { class: "where" }, where) : null), mid),
+    side.length ? h("div", { class: "side" }, side) : null);
+}
+
+function homeView(m) {
+  const n = m.attention;
+  const panel = h("div", { class: "panel " + (n ? "need" : "clear") },
+    n ? h("img", { class: "ref", src: "ref-black.png", alt: "" }) : null,
+    h("span", { class: "label" }, n ? "Needs you" : "All clear"),
+    h("h1", { style: "display:flex;flex-direction:column;gap:6px" }, h("span", { class: "n88" }, n),
+      h("span", { style: "font-size:17px;font-weight:700" }, n === 1 ? "thing needs you" : "things need you")),
+    h("span", { style: "font-size:14px;font-weight:500;line-height:1.45" }, subline(n, m.off, m.unguarded)));
+  const tile = (label, count, small, href, cls) => h("a", { class: "card" + (cls || ""), href }, h("span", { class: "label" }, label),
+    h("span", { class: "n64" }, count), h("small", null, small));
+  const out = [h("section", { class: "summary", "aria-label": "Summary" }, panel,
+    tile("Computers", m.computers.length, computersNote(m), "#computers"),
+    tile("Projects", m.projects.length, `${m.protectedCount} fully protected`, "#projects"),
+    tile("Switched off", m.off, m.off ? "listed below" : "every commit is checked", "#projects/off", m.off ? " offc" : ""))];
+  if (n) out.push(h("section", { class: "sec", "aria-labelledby": "att" }, h("h2", { id: "att" }, "Needs attention"),
+    m.cards.map((c) => attentionCard(c, m.now))));
+  if (!m.computers.length && !m.unread.length) out.push(h("p", { class: "intro" }, WORDS.noneYet));
+  return out;
+}
+
+function computersView(m) {
+  const all = m.computers;
+  const approved = (all.find((c) => c.approved) || {}).approved || "";
+  const current = all.filter((c) => c.approved && !c.behind), behind = all.filter((c) => c.behind);
+  const pct = all.length ? Math.round((100 * current.length) / all.length) : 0;
+  const out = [h("section", { class: "top" }, h("div", null, h("h1", { class: "big" }, "Computers"),
+    h("p", { class: "intro" }, "Every computer that checks your commits, what it runs, and whether it is current.")))];
+  if (approved) {
+    const why = whyBehind(all);
+    out.push(h("section", { class: "upd", "aria-labelledby": "upd" },
+      h("div", { style: "flex:999 1 420px;display:flex;flex-direction:column;gap:6px" },
+        h("h2", { id: "upd", style: "font-size:18px;font-weight:600" }, `Approved version: Ref4ree ${approved}`),
+        h("p", { class: "body" }, "Each computer takes it by itself after a commit, at most once an hour, and never moves backwards.")),
+      h("div", { style: "flex:1 1 260px;display:flex;flex-direction:column;gap:10px" },
+        h("div", { style: "display:flex;justify-content:space-between;font-size:14px" },
+          h("span", null, `${current.length} of ${all.length} computers current`), h("span", { style: "color:#A8A8A4" }, `${pct}%`)),
+        h("div", { class: "bar", role: "progressbar", "aria-label": "Computers on the approved version", "aria-valuenow": current.length,
+          "aria-valuemin": 0, "aria-valuemax": all.length }, h("div", { style: `width:${pct}%` })),
+        h("span", { style: "font-size:13px;color:#A8A8A4" }, why))));
+  }
+  const cards = all.map((c) => {
+    const ps = m.projects.filter((p) => p.computer === c.name), k = ps.filter((p) => p.attn).length;
+    const [pc, pw, warn] = pillOf(c, m.now);
+    const update = c.update_at !== null ? when(c.update_at, m.now) + (c.update_from ? `, from ${c.update_from}` : "") : "never";
+    const parts = [h("div", { class: "ch" }, monitor(), h("h3", null, c.name), h("div", { style: "flex:1 1 auto" }),
+      h("span", { class: "pill " + pc }, warn ? amber() : null, pw)),
+    h("dl", null, c.system ? h("div", null, h("dt", null, "System"), h("dd", null, c.system)) : null,
+      h("div", null, h("dt", null, "Last report"), h("dd", null, when(c.at, m.now))),
+      h("div", null, h("dt", null, "Ref4ree"), h("dd", c.behind && c.silent ? { style: "color:#FFB020" } : null, c.version_words)),
+      h("div", null, h("dt", null, "Last update"), h("dd", null, update))),
+    h("div", { class: "cs" }, h("a", { class: "projline", style: "text-decoration:none", href: "#projects/all/" + encodeURIComponent(c.name) },
+      h("span", null, `${ps.length} project${ps.length === 1 ? "" : "s"}${c.quiet ? " · as of last report" : ""}`),
+      k ? h("span", { class: "badge" }, amber(), `${k} need${k === 1 ? "s" : ""} attention`) : null,
+      h("span", { style: "margin-left:auto;font-weight:600;color:#FFFFFF;text-decoration:underline;text-underline-offset:3px" }, "See projects")))];
+    if (c.behind) parts.push(h("div", { class: "cs" }, h("p", { style: "font-size:14px;color:#D6D6D2;line-height:1.5" },
+      "It catches up by itself after a commit, at most once an hour. To bring it current now:"),
+    h("span", { class: "fixline" }, `On ${c.name}, run:`), ...command(c.update_cmd, "Copy the update command")));
+    parts.push(h("div", { class: "onrow" }, h("span", { style: "font-size:14px;color:#D6D6D2;flex:1 1 auto" }, "Checks every commit on this computer")));
+    return h("article", { class: "comp" + (c.silent ? " silent" : "") }, parts);
+  });
+  for (const u of m.unread) cards.push(h("article", { class: "comp silent" }, h("div", { class: "ch" }, monitor(), h("h3", null, u.name)),
+    h("p", { class: "body" }, WORDS.unread)));
+  for (const w of m.waiting) cards.push(h("article", { class: "comp" }, h("div", { class: "ch" }, monitor(), h("h3", null, w.name),
+    h("div", { style: "flex:1 1 auto" }), h("span", { class: "pill p-grey" }, WORDS.notYetPill)), h("p", { class: "body" }, WORDS.notYet)));
+  out.push(cards.length ? h("section", { class: "cards", "aria-label": "Computers" }, cards) : h("p", { class: "intro" }, WORDS.noneYet));
+  return out;
+}
+
+function projectRow(p, m, go) {
+  const left = [];
+  if (p.never) left.push(h("div", { class: "njb" }, h("b", null, amber(), p.never[0]),
+    h("p", { style: "font-size:14px;line-height:1.55;color:#D6D6D2" }, p.never[1]), h("code", { class: "ids" }, p.never[2]),
+    h("span", { class: "fixline" }, p.never[3])));
+  if (p.explain) left.push(h("p", { style: "font-size:15px;line-height:1.55;color:#D6D6D2" }, p.explain));
+  if (p.hook) left.push(h("p", { style: "font-size:13px;line-height:1.5;color:#A8A8A4" }, p.hook));
+  if (p.fix) left.push(h("div", { style: "display:flex;flex-direction:column;gap:8px" }, h("span", { class: "fixline" }, p.fix.line),
+    p.fix.cmd ? command(p.fix.cmd, p.fix.copy) : null, p.fix.after ? h("span", { class: "after" }, p.fix.after) : null));
+  const last = p.last_at !== null ? `${when(p.last_at, m.now)} · ${p.last_said}` : "None";
+  const recent = m.history.filter((e) => e.computer === p.computer && (e.project === p.name || (!e.project && e.text.includes("switched")))).slice(0, 5);
+  const dl = h("dl", null,
+    h("div", null, h("dt", null, "On this computer"), h("dd", { style: `font-weight:600;color:${p.local[1]}` }, p.local[0])),
+    h("div", null, h("dt", null, "On GitHub"), h("dd", { style: `font-weight:600;color:${p.github[1]}` }, p.github[0])),
+    h("div", null, h("dt", null, "Last commit judged"), h("dd", null, last)),
+    p.never_n ? h("div", null, h("dt", null, "Never checked"), h("dd", { style: "color:#FFB020;font-weight:600" },
+      `${p.never_n} commit${p.never_n === 1 ? "" : "s"}`)) : null,
+    p.loosened ? h("div", { class: "full" }, h("dt", null, "Settings loosened"), h("dd", null, p.loosened)) : null,
+    h("div", { class: "full" }, h("dt", null, "Made on another computer"), h("dd", { style: "display:flex;flex-direction:column;gap:4px" },
+      p.elsewhere ? [h("span", null, `${p.elsewhere} commits`), h("span", { style: "font-size:12px;line-height:1.45;color:#A8A8A4" },
+        "Ref4ree judges commits on the computer where they are made. This computer holds no judgment of these; GitHub's check judges them when pushed.")] : "None")),
+    h("div", { class: "full" }, h("dt", null, "Folder"), h("dd", { class: "mono", style: "font-size:13px;overflow-wrap:anywhere" }, p.path)));
+  const full = h("a", { style: "font-size:13px;align-self:flex-start", href: "#history" }, `Full history for ${p.name}`);
+  full.onclick = (e) => { e.preventDefault(); go("history", { project: p.name, computer: p.computer }); };
+  return h("details", { class: p.attn ? "a" : p.off ? "o" : "", open: p.attn },
+    h("summary", null, h("span", { class: "tri", "aria-hidden": "true" }, "▶"), h("span", { class: "pname" }, p.name),
+      p.chips.map(([cls, words]) => chip(cls, words)), h("div", { style: "flex:1 1 auto" }),
+      h("span", { style: "font-size:13px;color:#A8A8A4" }, p.not_seen ? "Ref4ree cannot see commits here" : "Last commit: " + last)),
+    h("div", { class: "panelgrid" }, h("div", { class: "col" }, left),
+      h("div", { class: "col", style: "gap:16px" }, dl, h("div", { class: "recent", style: "display:flex;flex-direction:column;gap:6px" },
+        h("h3", null, "Recent"), h("ol", null, recent.length ? recent.map((e) => h("li", null, h("span", null, when(e.at, m.now)),
+          h("span", { style: "min-width:0;color:#D6D6D2" }, `${e.who} ${e.text}`))) : h("li", { style: "color:#A8A8A4" }, "Nothing recorded yet.")),
+        full))));
+}
+
+function projectsView(m, state, go) {
+  const flt = ["all", "attention", "off"].includes(state.filter) ? state.filter : "all";
+  const counts = { all: m.projects.length, attention: m.projects.filter((p) => p.attn).length, off: m.off };
+  const search = h("input", { class: "search", id: "q", type: "search", placeholder: "Find a project", value: state.q || "" });
+  const list = h("div", { style: "display:flex;flex-direction:column;gap:16px" });
+  const fill = () => {
+    const text = search.value.trim().toLowerCase();
+    const match = (p) => (flt !== "attention" || p.attn) && (flt !== "off" || p.off)
+      && (!text || `${p.name} ${p.computer} ${p.path}`.toLowerCase().includes(text));
+    const groups = [];
+    for (const c of m.computers) {
+      if (state.computer && c.name !== state.computer) continue;
+      const allp = m.projects.filter((p) => p.computer === c.name), vis = allp.filter(match);
+      if (!vis.length) continue;
+      const k = allp.filter((p) => p.attn).length, [pc, pw, warn] = pillOf(c, m.now);
+      groups.push(h("section", { class: "grp" + (k ? " attn" : ""), id: "grp-" + c.name, "aria-label": c.name },
+        h("div", { class: "gh" }, monitor(), h("h2", null, c.name), h("span", { style: "font-size:14px;color:#A8A8A4" }, c.system),
+          h("div", { style: "flex:1 1 auto" }), h("span", { style: "font-size:14px;color:#A8A8A4" }, `${allp.length} project${allp.length === 1 ? "" : "s"}`),
+          k ? h("span", { class: "badge" }, amber(), `${k} need${k === 1 ? "s" : ""} attention`) : null, h("span", { class: "pill " + pc }, warn ? amber() : null, pw)),
+        c.quiet ? h("div", { class: "stale" }, `Shown as of its last report, ${when(c.at, m.now)}.`) : null,
+        vis.map((p) => projectRow(p, m, go))));
+    }
+    list.replaceChildren(...(groups.length ? groups : [h("div", { class: "list", style: "padding:24px 20px;color:#A8A8A4" }, "No projects match.")]));
+  };
+  search.oninput = () => { state.q = search.value; fill(); };
+  fill();
+  return [h("section", { style: "display:flex;flex-direction:column;gap:6px" }, h("h1", { class: "big" }, "Projects"),
+    h("p", { class: "intro" }, "A project is protected when both guards are on: Ref4ree checks each commit on the computer, and GitHub's check judges each push, wherever it came from.")),
+  h("div", { class: "filters" }, h("div", { role: "group", "aria-label": "Show", style: "display:flex;gap:6px;flex-wrap:wrap" },
+    [["all", "All"], ["attention", "Needs attention"], ["off", "Switched off"]].map(([k, label]) => {
+      const b = h("button", { class: "fchip", type: "button", "aria-pressed": String(flt === k) }, `${label} · ${counts[k]}`);
+      b.onclick = () => go("projects", { filter: k, computer: "" }); return b;
+    })), h("div", { style: "flex:1 1 auto" }), h("label", { for: "q", class: "sr" }, "Find a project"), search),
+  list, h("p", { style: "font-size:13px;color:#A8A8A4" }, "Ref4ree's own install folder is never listed as a project.")];
+}
+
+function historyView(m, state, go) {
+  const groups = historyShown(m, state);
+  const control = state.project
+    ? [h("span", { style: "font-size:14px;color:#D6D6D2" }, "Showing ", h("strong", { style: "color:#FFFFFF" }, `everything for ${state.project}`)),
+      h("button", { class: "fchip", type: "button", onclick: () => go("history", {}) }, "Show all history")]
+    : [h("button", { class: "fchip", type: "button", "aria-pressed": String(!!state.all), onclick: () => go("history", { all: !state.all }) }, "Include every commit")];
+  return [h("section", { style: "display:flex;flex-direction:column;gap:6px" }, h("h1", { class: "big" }, "History"),
+    h("p", { class: "intro" }, "Who did what, and when: approvals, updates, computers joining, and every switch off or on with its reason."),
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px" }, control)),
+  h("div", { class: "hist" }, groups.length ? groups.map((g) => [h("h2", null, g.name), h("ol", null, g.items.map((e) =>
+    h("li", null, h("span", null, e.time), h("div", null, h("span", null, h("strong", { style: "font-weight:600" }, e.who), " " + e.text),
+      e.detail ? h("small", null, e.detail) : null))))]) : h("p", { style: "padding:16px 24px;color:#A8A8A4" }, "Nothing recorded yet."))];
+}
+
+// The words this screen says of its own, about reports rather than projects: placeholders (DEVIATIONS.md 2026-12-17)
+export const WORDS = {
+  noneYet: "No computer has reported yet. Each reports after its next commit, at most once an hour.",
+  unread: "Its report could not be opened on this device. It sends a new one after its next commit, at most once an hour.",
+  notYet: "Linked to your account. It reports after its next commit, at most once an hour.",
+  notYetPill: "Not reported yet",
+  failed: "Your workspace could not be loaded just now. Tap Refresh to try again.",
+};
+
+// draw one view into MAIN; GO(view, state) moves to another
+export function draw(main, m, view, state, go) {
+  const kids = view === "computers" ? computersView(m) : view === "projects" ? projectsView(m, state, go)
+    : view === "history" ? historyView(m, state, go) : homeView(m);
+  main.replaceChildren(...kids.flat(Infinity));
+}
