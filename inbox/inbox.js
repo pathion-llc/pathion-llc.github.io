@@ -162,3 +162,35 @@ export function testShown(sent, endpoint, at) {
 }
 
 export const fromB64u = (s) => unb64(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+
+// Which requests wait for him (PLAN.md 2026-12-17, A40): a tick box for each kind a setting can let through. "Says you
+// approved", "Business rule" and changes to Ref4ree's own settings or GitHub check always ask, so they have none.
+// ref4ree.py holds the same list (DECLARATIONS_NEED_APPROVAL); tests/test_choices.py keeps the two the same.
+export const CHOOSABLE = ["no-test", "coverage-only", "new-feature", "version-label", "changes-expectation",
+  "removes-test", "runner-config", "new-history", "proven-on"];
+export const CHOICE_KEY = "workspace:excuses.json";
+
+// The choice as his computers read it: the kinds ticked for every project, in Ref4ree's own order.
+export function choiceData(ticked, at) {
+  return JSON.stringify({ at, projects: {}, workspace: CHOOSABLE.filter((k) => ticked.includes(k)) });
+}
+
+// The kinds a kept choice ticks: every kind when there is none yet, as Ref4ree asks of every kind until he chooses.
+export function choiceTicked(data) {
+  let rec = null;
+  try { rec = JSON.parse(data); } catch (e) { rec = null; }
+  const w = rec && rec.workspace;
+  if (Array.isArray(w)) return CHOOSABLE.filter((k) => w.includes(k));
+  if (w === "risky") return ["no-test", "coverage-only", "changes-expectation", "removes-test", "runner-config"];
+  if (w === "none") return [];
+  return CHOOSABLE.slice();
+}
+
+// What his device signs for it: the text every copy of Ref4ree checks a setting against, for this very file.
+export async function choiceText(data) {
+  const h = hex(await sha(enc.encode(data.replace(/\r\n/g, "\n").trim())));
+  return { h, text: enc.encode(`ref4ree setting\n\n${CHOICE_KEY}\n${h}\n`) };
+}
+export function choiceCode(h, assertion) {
+  return JSON.stringify({ key: CHOICE_KEY, h, ...assertion });
+}

@@ -118,6 +118,15 @@ footer b{color:#D6D6D2;font-weight:600}
     <p id="noticesResult" class="result"></p>
   </section>
 
+  <section id="choices" hidden>
+    <h2>Requests that ask you</h2>
+    <p>When a builder cannot prove a change, it asks you first. Untick a kind and Ref4ree lets it through without asking you; it still keeps a record of it.</p>
+    <div id="choiceRows" style="display:flex;flex-direction:column;gap:12px"></div>
+    <p class="label">Always asked: a builder saying you already agreed, a business rule, and any change to Ref4ree's own settings or GitHub check.</p>
+    <button id="choiceGo">Save with your face, fingerprint or PIN</button>
+    <p id="choiceResult" class="result"></p>
+  </section>
+
   <section id="computers" hidden>
     <p class="label" id="computersCount"></p>
     <div id="computerRows" style="display:flex;flex-direction:column;gap:12px"></div>
@@ -300,6 +309,37 @@ async function notices() {
   $("notices").hidden = false;
 }
 
+// Which requests ask him (PLAN.md 2026-12-17, A40): a tick box a kind, saved with one touch of his device
+async function choices() {
+  const r = await call("/settings").catch(() => null);
+  const kept = r && r.ok ? await r.json() : {};
+  const ticked = inbox.choiceTicked(kept.data || "");
+  const boxes = {};
+  $("choiceRows").replaceChildren();
+  for (const kind of inbox.CHOOSABLE) {
+    const [label, why] = ref4reeAsk.kinds[kind];
+    const row = document.createElement("label"), box = document.createElement("input"), words = document.createElement("span");
+    box.type = "checkbox"; box.checked = ticked.includes(kind); boxes[kind] = box;
+    const title = document.createElement("b"); title.textContent = label;
+    const line = document.createElement("span"); line.textContent = " " + why + " Unticked: it goes through without asking you, and is recorded.";
+    words.append(title, line); row.append(box, words);
+    $("choiceRows").appendChild(row);
+  }
+  $("choiceGo").onclick = ref4reeOnce($("choiceGo"), "Saved", async (done) => {
+    $("choiceResult").textContent = "";
+    try {
+      const data = inbox.choiceData(inbox.CHOOSABLE.filter((k) => boxes[k].checked), new Date().toISOString().slice(0, 19) + "+00:00");
+      const { h, text } = await inbox.choiceText(data);
+      const proof = await touch(await crypto.subtle.digest("SHA-256", text));
+      const sent = await call("/settings", { data, sig: inbox.choiceCode(h, proof) });
+      if (!sent.ok) throw new Error((await sent.json()).error);
+      done();
+      say("choiceResult", "Saved. Each computer follows it from its next commit.", true);
+    } catch (e) { say("choiceResult", "Not saved: " + ref4reeWhy(e), false); }
+  });
+  $("choices").hidden = false;
+}
+
 let opened = [];
 const LOOK_EVERY = 15000;                              // how often an open page looks for asks answered elsewhere
 const drafts = {};                                     // what he is writing to send back, kept while the list is drawn again
@@ -313,6 +353,7 @@ async function show() {
   // notices only once this device can open what they are about (PRESSURE_TEST 396: a phone told of asks it could not open)
   if (!reader) { $("notices").hidden = true; return; }
   notices();
+  choices();
   const r = await call("/inbox");
   if (r.status === 401) { localStorage.removeItem("ref4ree-session"); location.reload(); return; }
   const { items } = await r.json();

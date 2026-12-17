@@ -240,5 +240,5 @@
     return JSON.stringify({ back: base64(out), n: base64(nonce), t: base64(tag) });
   }
 
-  out.ref4reeAsk = { words: words, colour: colour, when: when, view: view, full: full, question: question };
+  out.ref4reeAsk = { kinds: KINDS, words: words, colour: colour, when: when, view: view, full: full, question: question };
 })(typeof window !== "undefined" ? window : globalThis);
