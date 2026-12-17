@@ -229,6 +229,12 @@ async function notices() {
   if (sub) {
     const r = await call("/inbox/notices").catch(() => null);
     if (r && r.ok) last = ((await r.json()).devices || []).find((d) => d.endpoint === sub.endpoint) || null;
+    // the service no longer has this device (its push service once said the address was gone, or the browser gave it a
+    // new one): given again, so notices never stop without a word (PRESSURE_TEST 396)
+    if (r && r.ok && !last) {
+      const again = await call("/inbox/notices", sub.toJSON()).catch(() => null);
+      if (!again || !again.ok) { await sub.unsubscribe().catch(() => {}); sub = null; }
+    }
   }
   const s = inbox.noticesShown({ pushable: pushable && !!reg, standalone, iphone, permission: pushable ? Notification.permission : "default", on: !!sub, last });
   $("noticesSay").textContent = s.say;
@@ -278,16 +284,18 @@ async function notices() {
 }
 
 let opened = [];
+const LOOK_EVERY = 15000;                              // how often an open page looks for asks answered elsewhere
 const drafts = {};                                     // what he is writing to send back, kept while the list is drawn again
 async function show() {
   $("elsewhere").hidden = !elsewhere;
   $("signin").hidden = !!session || elsewhere;
   if (!session) return;
   computers();
-  notices();
   const reader = await kept("reader");
   $("setup").hidden = !!reader;
-  if (!reader) return;
+  // notices only once this device can open what they are about (PRESSURE_TEST 396: a phone told of asks it could not open)
+  if (!reader) { $("notices").hidden = true; return; }
+  notices();
   const r = await call("/inbox");
   if (r.status === 401) { localStorage.removeItem("ref4ree-session"); location.reload(); return; }
   const { items } = await r.json();
@@ -304,7 +312,7 @@ async function show() {
         draft: drafts[item.number] ||= {},
         // it goes the way an approval does, sealed for the computer that asked, and holds no approval
         back: async (code, w) => {
-          const r = await call("/inbox/approve", { approvals: [{ number: item.number, code }] });
+          const r = await call("/inbox/approve", { approvals: [{ number: item.number, code }], sentBack: true });
           if (!r.ok) throw new Error("the service answered " + r.status);
           if (!(await r.json()).approved) throw new Error("this one was already answered");
           delete drafts[item.number];
@@ -344,6 +352,13 @@ $("signinGo").onclick = () => {
   else location.href = url;
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (session) show(); else collectSignIn(); } });
+// kept current while it is open in front, so an ask answered on another device leaves here too (PRESSURE_TEST 396);
+// never while he has ticked something, is writing a message, or his device is asking him
+setInterval(() => {
+  if (document.hidden || !session || $("approveGo").dataset.asking) return;
+  if (opened.some((o) => o.tick.checked) || Object.values(drafts).some((d) => d && d.open)) return;
+  show().catch(() => {});
+}, LOOK_EVERY);
 setInterval(() => { if (!document.hidden) collectSignIn(); }, 3000);
 collectSignIn();
 $("setupGo").onclick = ref4reeOnce($("setupGo"), "Set up", setUp);
@@ -354,7 +369,11 @@ const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
     const assertion = await touch(await crypto.subtle.digest("SHA-256", list.text));
     const r = await call("/inbox/approve", { approvals: inbox.codes(list, assertion) });
     if (!r.ok) throw new Error("the service answered " + r.status);
-    say("approveResult", `Approved ${list.items.length}. Your builders carry on by themselves.`, true);
+    // what the service took, not what was ticked: one answered meanwhile on another device is said so (PRESSURE_TEST 396)
+    const took = Number((await r.json()).approved) || 0, already = list.items.length - took;
+    say("approveResult", already > 0
+      ? `Approved ${took}. ${already === 1 ? "1 was" : already + " were"} already answered on another device.`
+      : `Approved ${took}. Your builders carry on by themselves.`, took > 0);
     opened = [];                                       // approved: none of them can be approved a second time
   } catch (e) { say("approveResult", "Not approved: " + e.message, false); return; }
   await show().catch(() => {});
