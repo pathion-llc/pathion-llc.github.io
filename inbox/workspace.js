@@ -100,8 +100,12 @@ export function workspaceModel(opened, linked, now, switched = null) {
     computers.push(c);
     // a project he switched off since this report is off on his screen too, and counts nothing (PRESSURE_TEST 427)
     const isOff = (p) => !!c.off || (typeof p.target === "string" && offProjects.has(p.target));
-    for (const p of v.projects) projects.push({ ...p, computer: c.name, stale: c.quiet,
-      ...(isOff(p) ? { attn: false, off: true, fix: null, protected: false, unguarded: false } : {}) });
+    // its badge says it is off, never the warning its last report gave, and it is listed after the projects that are
+    // checked (found 2026-12-17: inocula-design, switched off, still wore "GitHub check missing" at the top of its list)
+    const mine = v.projects.map((p) => ({ ...p, computer: c.name, stale: c.quiet,
+      ...(isOff(p) ? { attn: false, off: true, fix: null, protected: false, unguarded: false,
+        chips: [["c-isoff", WORDS.projectOff]], local: [WORDS.projectOffLocal, "#FF7A70"] } : {}) }));
+    projects.push(...mine.filter((p) => !p.off), ...mine.filter((p) => p.off));
     const offNames = new Set(v.projects.filter(isOff).map((p) => p.name));
     const forOff = (card) => [...offNames].some((n) => card.some((x) => x[0] === "h3" && String(x[1]).startsWith(n + ":")));
     if (!c.off) for (const card of v.cards) if (!forOff(card)) cards.push({ computer: c.name, parts: card });
@@ -441,6 +445,8 @@ export const WORDS = {
   notYetPill: "Not reported yet",
   // placeholders, awaiting owner (DEVIATIONS.md 2026-12-17): the off and on switch on each computer card
   offPill: "OFF",
+  projectOff: "OFF · not checked",
+  projectOffLocal: "Ref4ree is switched off for this project: its commits are not checked",
   onPill: "ON · Checking",
   offBand: "Ref4ree is OFF here: commits on this computer are not checked",
   onSay: "Checks every commit on this computer",
