@@ -238,6 +238,7 @@ function sentBack(what) {
     if ($("yes").dataset.done) { throw new Error("you already approved this one"); }
     var r = await fetch(MAILBOX + "/box/" + encodeURIComponent(what.box), { method: "PUT", headers: { "Content-Type": "text/plain" }, body: code });
     if (!r.ok) { throw new Error("the mailbox answered " + r.status); }
+    if (typeof navigator !== "undefined" && navigator.sendBeacon) { navigator.sendBeacon(ANSWERED_AT, JSON.stringify({ number: what.box, sentBack: true })); }
     $("yes").hidden = true;
     say("yesResult", what.carry === true ? "Sent back. Nothing was approved. You can close this page."
       : "Sent back. Nothing was approved. Now tell your builder \u201cI sent it back\u201d.", true);
@@ -247,6 +248,10 @@ function sentBack(what) {
 // one tap sends his approval to the mailbox and copies "approved" for him to paste into the builder, whose collect
 // fetches it (PLAN.md, 2026-11-07). Only once it is sent is anything copied, so "approved" is never pasted for nothing.
 var MAILBOX = "https://ref4ree-mailbox.pathion.workers.dev";
+// once his answer is in the mailbox, his inbox is told too, so the request stops waiting there and every device that
+// showed its notice says it is answered (PRESSURE_TEST 394). A beacon: it goes even if he closes the page at once, and
+// it is never in the way: his answer has already gone.
+var ANSWERED_AT = "https://ref4ree-service.pathion.workers.dev/inbox/answered";
 // opened from the pop-up on his own computer: his approval goes by itself, and his builder is already waiting for it.
 // If it cannot be sent, the button stays for him to try again.
 async function carry(box) {
@@ -256,6 +261,7 @@ async function carry(box) {
     var r = await fetch(MAILBOX + "/box/" + encodeURIComponent(box), { method: "PUT", headers: { "Content-Type": "text/plain" },
       body: $("realCode").value });
     if (!r.ok) { throw new Error("the mailbox answered " + r.status); }
+    if (typeof navigator !== "undefined" && navigator.sendBeacon) { navigator.sendBeacon(ANSWERED_AT, JSON.stringify({ number: box, sentBack: false })); }
     say("yesResult", "Approved. Your builder carries on by itself. You can close this page.", true);
   } catch (e) {
     $("realBack").hidden = false;
@@ -274,7 +280,8 @@ function sendable(box) {
     var b = $("realSend");
     b.disabled = true; b.textContent = "Sending…";
     var sent = fetch(MAILBOX + "/box/" + encodeURIComponent(box), { method: "PUT", headers: { "Content-Type": "text/plain" },
-      body: $("realCode").value }).then(function (r) { if (!r.ok) { throw new Error("the mailbox answered " + r.status); } });
+      body: $("realCode").value }).then(function (r) { if (!r.ok) { throw new Error("the mailbox answered " + r.status); }
+        if (typeof navigator !== "undefined" && navigator.sendBeacon) { navigator.sendBeacon(ANSWERED_AT, JSON.stringify({ number: box, sentBack: false })); } });
     var word = function () { return new Blob(["approved"], { type: "text/plain" }); };
     // copying waits for the send but is asked for within the tap, as Safari requires
     var copied = (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)
