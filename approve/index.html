@@ -223,7 +223,7 @@ async function realApproval(what) {
       done();
       $("realBack").hidden = false;
       if (what.box) { sendable(what.box); if (what.carry === true) { await carry(what.box); } } else { say("yesResult", "Approved. Send the code below to your builder.", true); }
-    } catch (e) { say("yesResult", "Not approved: " + e.name + ". " + e.message, false); }
+    } catch (e) { say("yesResult", "Not approved: " + ref4reeWhy(e), false); }
   });
   $("realCopy").onclick = async function () {
     $("realCode").hidden = false;
@@ -364,7 +364,7 @@ function testPage() {
       done();
       $("approve").disabled = false;
       say("setupResult", "Set up. Now approve the test below.", true);
-    } catch (e) { say("setupResult", "Not set up: " + e.name + ". " + e.message, false); }
+    } catch (e) { say("setupResult", "Not set up: " + ref4reeWhy(e), false); }
   });
   $("approve").onclick = ref4reeOnce($("approve"), "Approved", async function (done) {
     var key = load();
@@ -383,7 +383,7 @@ function testPage() {
       $("code").value = JSON.stringify({ rp: location.hostname, words: WORDS, id: key.id, publicKey: key.publicKey,
         authData: b64(a.authData), clientData: b64(a.clientData), signature: b64(a.signature) });
       $("back").hidden = false;
-    } catch (e) { say("approveResult", "Not approved: " + e.name + ". " + e.message, false); }
+    } catch (e) { say("approveResult", "Not approved: " + ref4reeWhy(e), false); }
   });
   $("copy").onclick = async function () {
     try { await navigator.clipboard.writeText($("code").value); $("copy").textContent = "Copied"; }
