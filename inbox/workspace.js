@@ -102,16 +102,68 @@ export function minutesCards(minutes, now) {
       ["fixline", "Fix: on GitHub, Settings, Billing and licensing: raise the spending limit or wait for next month's"
         + " minutes." + (top && top.name !== "Ref4ree" ? ` Or have ${top.name} run less often.` : "")]]);
   }
-  const busy = minutes.projects.filter((p) => p.private && p.workflows.length);
-  if (!cards.length && minutes.used >= minutes.warn_at) {
-    cards.push([["chip", "GitHub minutes"], ["h3", `${n(minutes.used)} of your GitHub minutes used this month`],
-      ["where", `GitHub Free includes ${n(minutes.included)} a month`],
-      ["p", "When they run out, GitHub stops running checks on your private projects until next month. Used so far:"],
-      ["pre", busy.map((p) => `${p.repo}\n` + spentOn(p).split("\n").map((l) => "  " + l).join("\n")).join("\n")],
-      ["fixline", "Fix: have the largest workflow run less often, or raise the spending limit on GitHub, Settings,"
-        + " Billing and licensing."]]);
+  // Ref4ree's GitHub check switched off on GitHub itself, not with his switch: pushes there go unchecked, and he did
+  // not choose it (PLAN.md 2026-12-18, "A GitHub tab")
+  for (const p of minutes.projects) {
+    if (!p.check || p.check.state === "active" || p.check.state === "none" || p.check.off_by_owner) continue;
+    cards.push([["chip", "GitHub check"], ["h3", `${p.repo}: Ref4ree's GitHub check was switched off on GitHub`],
+      ["p", `Pushes to ${p.repo} are not checked on GitHub. It was switched off on GitHub itself, not with your switch`
+        + " in Ref4ree. Anyone who can change the project on GitHub can do that, an AI builder signed in as you included."
+        + " Commits on your computers are still checked by Ref4ree."],
+      ["fixline", "Fix: in the GitHub tab, turn it back on, or keep it off there with your own switch."]]);
   }
   return cards;
+}
+
+// The GitHub tab (owner, 2026-12-18: "it needs to have its own tab ... it shouldn't be buried"): this month's minutes
+// per project and workflow, and Ref4ree's GitHub check switched off and on per project, the cost of each said at it.
+function checkRow(p, m) {
+  const c = p.check;
+  if (!c) return h("p", { class: "body", style: "color:#A8A8A4" }, WORDS.checkUnread);
+  if (c.state === "none") return h("p", { class: "body", style: "color:#A8A8A4" }, WORDS.checkNone);
+  const on = c.state === "active";
+  const row = h("div", { class: "onrow", style: "flex-direction:column;align-items:stretch" },
+    h("span", { style: "font-size:14px;color:" + (on ? "#D6D6D2" : "#FF7A70") },
+      on ? WORDS.checkOn : c.off_by_owner ? WORDS.checkOffByYou(when(c.switched_at, m.now)) : WORDS.checkOffOutside),
+    h("span", { style: "font-size:13px;color:#A8A8A4;line-height:1.45" }, on ? WORDS.checkOffCost : WORDS.checkOnGain));
+  if (m.githubSwitch) {
+    const b = h("button", { class: "switchgo " + (on ? "go-off" : "go-on"), type: "button" }, on ? WORDS.checkTurnOff : WORDS.checkTurnOn);
+    b.onclick = () => m.githubSwitch(p.repo, !on, b);
+    row.append(b);
+    if (!on && !c.off_by_owner) {
+      const keep = h("button", { class: "switchgo go-off", type: "button" }, WORDS.checkKeepOff);
+      keep.onclick = () => m.githubSwitch(p.repo, false, keep);
+      row.append(keep);
+    }
+  }
+  return row;
+}
+
+export function githubView(m) {
+  const g = m.minutes;
+  const out = [h("section", { class: "top" }, h("div", null, h("h1", { class: "big" }, "GitHub"),
+    h("p", { class: "intro" }, WORDS.githubIntro)))];
+  if (!g || !g.read || !Array.isArray(g.projects)) return [...out, h("p", { class: "intro" }, WORDS.githubUnread)];
+  const total = (p) => p.workflows.reduce((t, w) => t + w.minutes, 0);
+  out.push(h("section", { class: "upd", "aria-labelledby": "mins" },
+    h("div", { style: "flex:999 1 420px;display:flex;flex-direction:column;gap:6px" },
+      h("h2", { id: "mins", style: "font-size:18px;font-weight:600" }, WORDS.githubUsed(n(g.used),
+        MONTHS[Number(g.month.slice(5, 7)) - 1] + " " + g.month.slice(0, 4))),
+      h("p", { class: "body" }, WORDS.githubPlan(n(g.included))),
+      g.complete ? null : h("p", { class: "body", style: "color:#FFB020" }, WORDS.githubReading))));
+  const shown = g.projects.filter((p) => p.workflows.length || (p.check && p.check.state !== "none"))
+    .sort((a, b) => total(b) - total(a) || (a.repo < b.repo ? -1 : 1));
+  const cards = shown.map((p) => h("article", { class: "comp" + (p.check && p.check.state !== "active" && p.check.state !== "none" ? " isoff" : "") },
+    h("div", { class: "ch" }, h("h3", null, p.repo), h("div", { style: "flex:1 1 auto" }),
+      p.private === null ? null : h("span", { class: "pill p-grey" }, p.private ? WORDS.private_ : WORDS.public_)),
+    h("p", { class: "body" }, WORDS.projectMinutes(n(total(p)), p.private)),
+    p.workflows.length ? h("pre", { class: "ids", style: "white-space:pre-wrap;overflow-x:auto" }, spentOn(p)) : null,
+    checkRow(p, m)));
+  out.push(cards.length ? h("section", { class: "cards", "aria-label": "Projects on GitHub" }, cards)
+    : h("p", { class: "intro" }, WORDS.githubNothing));
+  const quiet = g.projects.filter((p) => !shown.includes(p)).map((p) => p.repo);
+  if (quiet.length) out.push(h("p", { class: "body", style: "color:#A8A8A4" }, WORDS.githubQuiet(quiet.join(", "))));
+  return out;
 }
 
 // Everything the four views show, from the reports as they opened here (view null: this device could not open it)
@@ -184,7 +236,7 @@ export function workspaceModel(opened, linked, now, switched = null, fixList = n
     && !(p.fixing && ["preparing", "waiting", "fixed"].includes(p.fixing.state)));
   const fixing = projects.filter((p) => p.fixing && !p.off);
   return {
-    computers, projects, cards, history, unread, waiting, now,
+    computers, projects, cards, history, unread, waiting, now, minutes,
     attention: cards.length,
     protectedCount: projects.filter((p) => p.protected).length,
     unguarded: projects.filter((p) => p.unguarded).length,
@@ -525,11 +577,39 @@ export const WORDS = {
   changedMeanwhile: "another switch was made since this page loaded, and this would undo it. Reload and try again.",
   switched: (name, off) => `Ref4ree is ${off ? "off" : "on"} for ${name}. It follows within 5 minutes.`,
   failed: "Your workspace could not be loaded just now. Tap Refresh to try again.",
+  // the GitHub tab: placeholders, awaiting owner (DEVIATIONS.md 2026-12-18)
+  githubIntro: "What uses your GitHub minutes this month, and Ref4ree's GitHub check on each project.",
+  githubUnread: "Nothing read from GitHub yet. Ref4ree's GitHub App reads your projects' runs within minutes of being installed.",
+  githubUsed: (used, month) => `${used} minutes used on your private projects in ${month}`,
+  githubPlan: (included) => `Ref4ree cannot see your GitHub plan or bill. GitHub Free includes ${included} minutes a month`
+    + " for private projects; paid plans include more, and GitHub charges for the rest. Your bill: GitHub, Settings,"
+    + " Billing and licensing.",
+  githubReading: "Still reading some projects from GitHub. The numbers fill in within minutes.",
+  githubNothing: "No project used GitHub minutes this month.",
+  githubQuiet: (names) => `No minutes this month and no Ref4ree check on GitHub: ${names}.`,
+  private_: "Private",
+  public_: "Public",
+  projectMinutes: (mins, priv) => `${mins} minutes this month` + (priv === false ? ". A public project's minutes are free." : "."),
+  checkUnread: "Ref4ree's GitHub check: not read from GitHub yet.",
+  checkNone: "This project has no Ref4ree check on GitHub.",
+  checkOn: "Ref4ree's GitHub check is on: every push is checked again on GitHub, where an AI builder cannot reach it.",
+  checkOffCost: "Turning it off stops its GitHub minutes. But a commit that skipped Ref4ree on a computer, for example"
+    + " an AI builder using --no-verify, is then not caught. Commits made through Ref4ree on your computers are still checked.",
+  checkOffByYou: (at) => `Ref4ree's GitHub check is off: you turned it off ${at}. Pushes are not checked on GitHub.`,
+  checkOffOutside: "Ref4ree's GitHub check is off: it was switched off on GitHub itself, not by you here. Pushes are not checked on GitHub.",
+  checkOnGain: "Turned back on, every push is checked on GitHub again, and it uses GitHub minutes again.",
+  checkTurnOff: "Turn off Ref4ree's GitHub check",
+  checkTurnOn: "Turn Ref4ree's GitHub check back on",
+  checkKeepOff: "Keep it off",
+  confirmCheckOff: (repo) => `Turn off Ref4ree's GitHub check for ${repo}? It stops using GitHub minutes, but a commit `
+    + "that skipped Ref4ree on a computer is then not caught on GitHub.",
+  confirmCheckOn: (repo) => `Turn Ref4ree's GitHub check back on for ${repo}? Every push is checked on GitHub again, using GitHub minutes.`,
+  checkSwitched: (repo, on) => `Ref4ree's GitHub check is ${on ? "on" : "off"} for ${repo}.`,
 };
 
 // draw one view into MAIN; GO(view, state) moves to another
 export function draw(main, m, view, state, go) {
   const kids = view === "computers" ? computersView(m) : view === "projects" ? projectsView(m, state, go)
-    : view === "history" ? historyView(m, state, go) : homeView(m);
+    : view === "history" ? historyView(m, state, go) : view === "github" ? githubView(m) : homeView(m);
   main.replaceChildren(...kids.flat(Infinity));
 }
