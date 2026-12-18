@@ -112,7 +112,30 @@ export function minutesCards(minutes, now) {
         + " Commits on your computers are still checked by Ref4ree."],
       ["fixline", "Fix: in the GitHub tab, turn it back on, or keep it off there with your own switch."]]);
   }
+  // Ref4ree's GitHub check ran on his last push and did not pass (PLAN.md 2026-12-18, "A failed Ref4ree check reaches
+  // his screen"): found that day, Ref4ree's own check failed on every push for a day and nothing told him. A run
+  // GitHub would not start for billing is the card above, not this one
+  for (const p of minutes.projects) {
+    if (!checkFailed(p)) continue;
+    const r = p.last_run;
+    cards.push([["chip", "GitHub check"], ["h3", `${p.repo}: Ref4ree's GitHub check failed on the last push`],
+      ["where", r.title ? `Push: ${r.title}, ${when(r.at, now)}` : `Ran ${when(r.at, now)}`],
+      ["p", `Ref4ree's check on GitHub judged the last push to ${p.repo}, and it did not pass: a commit in it was`
+        + " refused, or the project's tests failed on GitHub. Until a push passes, GitHub shows that project's latest"
+        + " work as failing. Commits on your computers are still checked by Ref4ree."],
+      ["fixline", "Fix: open the check on GitHub to see what it refused, then fix that and push again."],
+      ["link", r.url, WORDS.checkFailedOpen]]);
+  }
   return cards;
+}
+
+// Ref4ree's check ran on the last push and did not pass; a run GitHub would not start for billing is told apart
+const FAILED = ["failure", "timed_out", "startup_failure"];
+export function checkFailed(p) {
+  const r = p.last_run;
+  if (!r || !FAILED.includes(r.conclusion)) return false;
+  if (p.check && p.check.state !== "active") return false;       // switched off: no push is checked to fail
+  return !(p.refused && p.refused.at >= r.at);
 }
 
 // The GitHub tab (owner, 2026-12-18: "it needs to have its own tab ... it shouldn't be buried"): this month's minutes
@@ -147,7 +170,7 @@ function githubCard(p, m, all) {
   const total = p.workflows.reduce((t, w) => t + w.minutes, 0), mine = ours(p);
   const share = all ? Math.max(total ? 2 : 0, Math.round((100 * total) / all)) : 0;
   const off = p.check && p.check.state !== "active" && p.check.state !== "none";
-  return h("article", { class: "comp gproj" + (off ? " isoff" : p.refused ? " silent" : "") },
+  return h("article", { class: "comp gproj" + (off ? " isoff" : p.refused || checkFailed(p) ? " silent" : "") },
     p.refused ? h("div", { class: "offband", style: "background:#FFB020" }, WORDS.githubStopped) : null,
     h("div", { class: "ghead" },
       h("div", { class: "gname" }, h("h3", null, p.repo.split("/").pop()), h("span", { class: "gowner" }, p.repo),
@@ -158,6 +181,9 @@ function githubCard(p, m, all) {
     p.workflows.length ? h("div", { class: "gflows" }, p.workflows.map((w) => h("div", { class: "gflow" + (w.name === "Ref4ree" ? " gref" : "") },
       h("span", { class: "gdot" }), h("span", null, `${w.name}: ${n(w.minutes)} minute${w.minutes === 1 ? "" : "s"}, ${n(w.runs)} run${w.runs === 1 ? "" : "s"}`)))) : null,
     p.private === false && total ? h("p", { class: "gnote" }, WORDS.publicFree) : null,
+    checkFailed(p) ? h("div", { class: "gfail" }, h("span", { class: "gsay goff" }, WORDS.checkFailedSay(when(p.last_run.at, m.now))),
+      /^https:\/\/github\.com\//.test(p.last_run.url)
+        ? h("a", { class: "golink", href: p.last_run.url, target: "_blank", rel: "noopener" }, WORDS.checkFailedOpen) : null) : null,
     checkRow(p, m));
 }
 
@@ -393,6 +419,8 @@ function attentionCard(card, now) {
     else if (kind === "fixline") side.push(h("span", { class: "fixline" }, said));
     else if (kind === "cmd") side.push(...command(said, "Copy the command"));
     else if (kind === "after") side.push(h("span", { class: "after" }, said));
+    else if (kind === "link" && /^https:\/\/github\.com\//.test(text))
+      side.push(h("a", { class: "golink", href: text, target: "_blank", rel: "noopener" }, parts[i][2]));
   }
   return h("article", { class: "att" }, h("div", { class: "attbox" }, amber()),
     h("div", { class: "mid" }, h("div", { class: "chips" }, chips),
@@ -625,6 +653,8 @@ export const WORDS = {
   tileChecksAll: "every Ref4ree check is on",
   tileChecksOff: (k) => `${k} switched off: pushes there are not checked`,
   githubWent: "Where the minutes went",
+  checkFailedSay: (ago) => `Ref4ree's check failed on the last push (${ago}).`,
+  checkFailedOpen: "See what failed on GitHub",
   githubWentSay: "Biggest first. The amber part of each bar is Ref4ree's GitHub check: it checks every push again on GitHub,"
     + " where an AI builder cannot reach it. Turning it off for a project stops its minutes, but a commit that skipped"
     + " Ref4ree on a computer (for example an AI builder using --no-verify) is then not caught. Commits made through Ref4ree"
