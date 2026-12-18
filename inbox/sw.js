@@ -81,7 +81,16 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     await setBadge(badgeOf(data));
     if (!(await wanted(data, options.tag))) return;
+    // a request sent once more because this device never said it showed it: when it did show it after all, the new
+    // one takes its place quietly, so he never sees the same request twice (found 2026-12-17 on his iPhone, which
+    // said "shown" late and so got every request twice). A phone must still show one for each notice it takes.
+    let before = [];
+    if (data && data.resend === true) {
+      try { before = await self.registration.getNotifications({ tag: options.tag }); } catch { before = []; }
+      if (before.length) Object.assign(options, { silent: true, renotify: false });
+    }
     await self.registration.showNotification(title, options);
+    for (const old of before) { try { old.close(); } catch { /* it is replaced by the one just shown */ } }
     await sayShown(data);
   })());
 });
