@@ -175,7 +175,7 @@ export function githubView(m) {
   const over = g.used > g.included;
   const tile = (label, count, small, cls) => h("div", { class: "card" + (cls || "") }, h("span", { class: "label" }, label),
     h("span", { class: "n64" }, count), h("small", null, small));
-  out.push(h("section", { class: "summary", "aria-label": "GitHub minutes" },
+  out.push(h("section", { class: "summary gsum", "aria-label": "GitHub minutes" },
     h("div", { class: "panel " + (over ? "need" : "clear") },
       h("span", { class: "label" }, WORDS.githubBig),
       h("span", { class: "n88" }, n(g.used)),
