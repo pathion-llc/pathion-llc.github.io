@@ -181,6 +181,7 @@ dialog{padding:0;border:0;background:transparent;max-width:600px;width:calc(100%
       <a href="#computers" data-view="computers">Computers</a>
       <a href="#projects" data-view="projects">Projects</a>
       <a href="#history" data-view="history">History</a>
+      <a href="#github" data-view="github">GitHub</a>
       <a href="./#approvals">Approvals<span class="count" id="apprCount" hidden><img src="ref-amber.png" alt=""><span id="apprN"></span><span class="sr"> waiting for you</span></span></a>
       <a href="./#settings">Settings</a>
     </nav>
@@ -209,7 +210,7 @@ function go(to, st) {
 }
 function fromHash() {
   const [v, filter, computer] = location.hash.slice(1).split("/");
-  view = ["home", "computers", "projects", "history"].includes(v) ? v : "home";
+  view = ["home", "computers", "projects", "history", "github"].includes(v) ? v : "home";
   state = view === "projects" ? { filter: filter || "all", computer: computer ? decodeURIComponent(computer) : "" } : {};
 }
 function paint() {
@@ -297,6 +298,25 @@ async function switchComputer(switched, name, off, button) {
   }
 }
 
+// Ref4ree's GitHub check off or on for one project (PLAN.md 2026-12-18, "A GitHub tab"): the service switches it on
+// GitHub for his signed-in screen only, never for a computer
+async function githubSwitch(repo, on, button) {
+  if (!confirm(on ? ws.WORDS.confirmCheckOn(repo) : ws.WORDS.confirmCheckOff(repo))) return;
+  const was = button.textContent;
+  button.disabled = true;
+  try {
+    const r = await fetch(SERVICE + "/github-check", { method: "POST",
+      headers: { Authorization: "Bearer " + session, "Content-Type": "application/json" }, body: JSON.stringify({ repo, on }) });
+    const said = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(said.error || "the service did not answer");
+    alert(ws.WORDS.checkSwitched(repo, on));
+    await load();
+  } catch (e) {
+    button.disabled = false; button.textContent = was;
+    alert("Nothing changed: " + (e && e.message ? e.message : e));
+  }
+}
+
 async function load() {
   if (!session) return away();
   const reader = await inbox.kept("reader");
@@ -331,6 +351,7 @@ async function load() {
   // the switch on each card works only once the service has answered with his list, so it never starts from nothing
   if (switchesKept) model.switchTo = (name, off, button) => switchComputer(switched, name, off, button);
   if (fixesKept) model.fixAll = (targets, button) => fixAll(targets, button);
+  if (minutes && minutes.read) model.githubSwitch = githubSwitch;
   $("client").textContent = body.login || "";
   $("updated").textContent = "Updated " + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   paint();
