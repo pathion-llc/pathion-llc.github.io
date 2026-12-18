@@ -302,8 +302,8 @@ async function load() {
   const reader = await inbox.kept("reader");
   if (!reader) return away();
   $("updated").textContent = "Loading";
-  const [r, l, sw, fx] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null),
-    call("/switches").catch(() => null), call("/fixes").catch(() => null)]);
+  const [r, l, sw, fx, mn] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null),
+    call("/switches").catch(() => null), call("/fixes").catch(() => null), call("/minutes").catch(() => null)]);
   waiting();
   if (r && r.status === 401) { localStorage.removeItem("ref4ree-session"); return away(); }
   if (!r || !r.ok) {
@@ -326,7 +326,8 @@ async function load() {
   fixesKept = fx && fx.ok ? await fx.json().catch(() => ({})) : null;
   let fixList = null;
   try { if (fixesKept && fixesKept.data) fixList = JSON.parse(fixesKept.data); } catch (e) { fixList = null; }
-  model = ws.workspaceModel(opened, linked, now, switched, fixList);
+  const minutes = mn && mn.ok ? await mn.json().catch(() => null) : null;
+  model = ws.workspaceModel(opened, linked, now, switched, fixList, minutes);
   // the switch on each card works only once the service has answered with his list, so it never starts from nothing
   if (switchesKept) model.switchTo = (name, off, button) => switchComputer(switched, name, off, button);
   if (fixesKept) model.fixAll = (targets, button) => fixAll(targets, button);
