@@ -73,6 +73,47 @@ function silentCard(c, now) {
     ["after", "It updates only the computer it runs on. If it is off, switch it on first."]];
 }
 
+// What is using his GitHub minutes (PLAN.md 2026-12-18; PRESSURE_TEST 438), from the service's /minutes. A card when GitHub
+// would not start a project's last run, so pushes there are no longer checked on GitHub, and a warning once the month's
+// minutes reach the level the service gives. Each names every workflow's minutes, largest first, so he sees whether it
+// is Ref4ree's check or the project's own work: found 2026-12-18, VeriSeam's own release workflow had used about 2,140
+// minutes and Ref4ree's check 2, and only the workshop could tell.
+const n = (x) => Number(x).toLocaleString("en-US");
+function spentOn(p) {
+  return p.workflows.map((w) => `${w.name}: ${n(w.minutes)} minute${w.minutes === 1 ? "" : "s"}, ${n(w.runs)} run${w.runs === 1 ? "" : "s"}`).join("\n");
+}
+function ours(p) {
+  const r = p.workflows.find((w) => w.name === "Ref4ree");
+  return r ? r.minutes : 0;
+}
+export function minutesCards(minutes, now) {
+  if (!minutes || !minutes.read || !Array.isArray(minutes.projects)) return [];
+  const cards = [];
+  for (const p of minutes.projects) {
+    if (!p.refused) continue;
+    const top = p.workflows[0];
+    cards.push([["chip", "GitHub minutes"], ["h3", `${p.repo}: GitHub has stopped running its checks`],
+      ["where", `Since: ${when(p.refused.at, now)}`],
+      ["p", `Pushes to ${p.repo} are not being checked on GitHub. GitHub said: "${p.refused.said}"`],
+      ["p", `This month's GitHub minutes, by workflow:`], ["pre", spentOn(p)],
+      ["p", `Ref4ree's check used ${n(ours(p))} of them.` + (top && top.name !== "Ref4ree"
+        ? ` Most went to ${top.name}, the project's own workflow.` : "")
+        + " Commits on your computers are still checked by Ref4ree."],
+      ["fixline", "Fix: on GitHub, Settings, Billing and licensing: raise the spending limit or wait for next month's"
+        + " minutes." + (top && top.name !== "Ref4ree" ? ` Or have ${top.name} run less often.` : "")]]);
+  }
+  const busy = minutes.projects.filter((p) => p.private && p.workflows.length);
+  if (!cards.length && minutes.used >= minutes.warn_at) {
+    cards.push([["chip", "GitHub minutes"], ["h3", `${n(minutes.used)} of your GitHub minutes used this month`],
+      ["where", `GitHub Free includes ${n(minutes.included)} a month`],
+      ["p", "When they run out, GitHub stops running checks on your private projects until next month. Used so far:"],
+      ["pre", busy.map((p) => `${p.repo}\n` + spentOn(p).split("\n").map((l) => "  " + l).join("\n")).join("\n")],
+      ["fixline", "Fix: have the largest workflow run less often, or raise the spending limit on GitHub, Settings,"
+        + " Billing and licensing."]]);
+  }
+  return cards;
+}
+
 // Everything the four views show, from the reports as they opened here (view null: this device could not open it)
 // and the computers linked to his account. NOW: a Date.
 // SWITCHED: his switch list as the service keeps it ({off: [records], at}), or null. A computer switched off is "Off",
@@ -88,7 +129,7 @@ export function switchedOff(switched, now, projects = false) {
   return off;
 }
 
-export function workspaceModel(opened, linked, now, switched = null, fixList = null) {
+export function workspaceModel(opened, linked, now, switched = null, fixList = null, minutes = null) {
   const computers = [], projects = [], cards = [], history = [], unread = [];
   const off = switchedOff(switched, now), offProjects = switchedOff(switched, now, true);
   for (const r of opened) {
@@ -132,6 +173,7 @@ export function workspaceModel(opened, linked, now, switched = null, fixList = n
     linked_at: l.created_at || null,
     never: !off.get(l.name) && !!l.created_at && now.getTime() / 1000 - l.created_at >= silentAfter * 3600 }));
   for (const w of waiting) if (w.never) cards.push({ computer: w.name, parts: neverCard(w, now) });
+  for (const parts of minutesCards(minutes, now)) cards.push({ computer: "GitHub", parts });
   const offs = projects.filter((p) => p.off);
   // what "Fix all" fixes: what Ref4ree can fix by itself and is not already fixing (PLAN.md 2026-12-17)
   // one he has already asked for shows as being prepared at once, never as a button to tap again, until its computer
