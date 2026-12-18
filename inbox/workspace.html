@@ -151,6 +151,7 @@ dialog{padding:0;border:0;background:transparent;max-width:600px;width:calc(100%
 .destroy:disabled{background:#4A2E29;cursor:not-allowed}
 /* end of the workspace page's own styles */
 /* the screen's own: Ref4ree off or on for a computer (PLAN.md 2026-12-17) */
+.fixall{gap:8px}.fixrow{padding:12px 16px;line-height:1.45}.fixrow+.fixrow{border-top:1px solid #222222}
 .chip.c-isoff{color:#140605;background:#FF5A4F;border-color:#FF5A4F;font-weight:800}
 .switchgo{width:100%;min-height:52px;padding:0 16px;border-radius:12px;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
 .switchgo:disabled{opacity:.6;cursor:default}
@@ -234,6 +235,38 @@ async function waiting() {
 // approval page signs a switch, and kept by the service for his computers to take (PLAN.md 2026-12-17)
 let switchesKept = null;
 const hexOf = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+// his "Fix all" list, signed on his device exactly as a switch is, kept by the service for his computers (PLAN.md
+// 2026-12-17, "Fix all"): one touch names every project Ref4ree is to fix itself
+let fixesKept = null;
+async function fixAll(targets, button) {
+  if (!confirm(ws.WORDS.confirmFix(targets.length))) return;
+  const was = button.textContent;
+  button.disabled = true; button.textContent = ws.WORDS.switching;
+  try {
+    let before = { fix: [], at: "" };
+    try { if (fixesKept && fixesKept.data) before = JSON.parse(fixesKept.data); } catch (e) { before = { fix: [], at: "" }; }
+    const at = new Date().toISOString().slice(0, 19) + "+00:00";
+    const fix = [...new Set([...(before.fix || []), ...targets])].sort();
+    const data = JSON.stringify({ fix, at }, null, 1);
+    const what = { purpose: "setting", project: "", key: "workspace:fixes.json" };
+    const h = hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data.trim())));
+    const text = inbox.askText(what, h);
+    const g = await navigator.credentials.get({ publicKey: { rpId: location.hostname, userVerification: "required",
+      challenge: await crypto.subtle.digest("SHA-256", text) } });
+    const sig = inbox.askCode(what, h, { authData: inbox.b64(g.response.authenticatorData),
+      clientData: inbox.b64(g.response.clientDataJSON), signature: inbox.b64(g.response.signature) });
+    const r = await fetch(SERVICE + "/fixes", { method: "POST",
+      headers: { Authorization: "Bearer " + session, "Content-Type": "application/json" }, body: JSON.stringify({ data, sig, base: before.at || "" }) });
+    if (!r.ok) throw new Error("the service did not answer");
+    if (!(await r.json()).kept) throw new Error(ws.WORDS.changedMeanwhile);
+    alert(ws.WORDS.fixSent);
+    await load();
+  } catch (e) {
+    button.disabled = false; button.textContent = was;
+    alert("Nothing changed: " + (e && e.message ? e.message : e));
+  }
+}
+
 async function switchComputer(switched, name, off, button) {
   if (!confirm(off ? ws.WORDS.confirmOff(name) : ws.WORDS.confirmOn(name))) return;
   const was = button.textContent;
@@ -269,8 +302,8 @@ async function load() {
   const reader = await inbox.kept("reader");
   if (!reader) return away();
   $("updated").textContent = "Loading";
-  const [r, l, sw] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null),
-    call("/switches").catch(() => null)]);
+  const [r, l, sw, fx] = await Promise.all([call("/reports").catch(() => null), call("/inbox/computers").catch(() => null),
+    call("/switches").catch(() => null), call("/fixes").catch(() => null)]);
   waiting();
   if (r && r.status === 401) { localStorage.removeItem("ref4ree-session"); return away(); }
   if (!r || !r.ok) {
@@ -290,9 +323,13 @@ async function load() {
   switchesKept = sw && sw.ok ? await sw.json().catch(() => ({})) : null;
   let switched = { off: [] };
   try { if (switchesKept && switchesKept.data) switched = JSON.parse(switchesKept.data); } catch (e) { switched = { off: [] }; }
-  model = ws.workspaceModel(opened, linked, now, switched);
+  fixesKept = fx && fx.ok ? await fx.json().catch(() => ({})) : null;
+  let fixList = null;
+  try { if (fixesKept && fixesKept.data) fixList = JSON.parse(fixesKept.data); } catch (e) { fixList = null; }
+  model = ws.workspaceModel(opened, linked, now, switched, fixList);
   // the switch on each card works only once the service has answered with his list, so it never starts from nothing
   if (switchesKept) model.switchTo = (name, off, button) => switchComputer(switched, name, off, button);
+  if (fixesKept) model.fixAll = (targets, button) => fixAll(targets, button);
   $("client").textContent = body.login || "";
   $("updated").textContent = "Updated " + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   paint();

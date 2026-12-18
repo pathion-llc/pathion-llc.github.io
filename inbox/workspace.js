@@ -88,7 +88,7 @@ export function switchedOff(switched, now, projects = false) {
   return off;
 }
 
-export function workspaceModel(opened, linked, now, switched = null) {
+export function workspaceModel(opened, linked, now, switched = null, fixList = null) {
   const computers = [], projects = [], cards = [], history = [], unread = [];
   const off = switchedOff(switched, now), offProjects = switchedOff(switched, now, true);
   for (const r of opened) {
@@ -133,12 +133,21 @@ export function workspaceModel(opened, linked, now, switched = null) {
     never: !off.get(l.name) && !!l.created_at && now.getTime() / 1000 - l.created_at >= silentAfter * 3600 }));
   for (const w of waiting) if (w.never) cards.push({ computer: w.name, parts: neverCard(w, now) });
   const offs = projects.filter((p) => p.off);
+  // what "Fix all" fixes: what Ref4ree can fix by itself and is not already fixing (PLAN.md 2026-12-17)
+  // one he has already asked for shows as being prepared at once, never as a button to tap again, until its computer
+  // says where it is (found 2026-12-17 testing "Fix all": the button stayed until the next report)
+  const asked = new Set(fixList && Array.isArray(fixList.fix) ? fixList.fix : []);
+  for (const p of projects) if (!p.fixing && asked.has(p.target) && p.fixable) p.fixing = { state: "preparing", words: WORDS.fixPreparing };
+  const fixable = projects.filter((p) => p.fixable && !p.off && !p.stale && typeof p.target === "string"
+    && !(p.fixing && ["preparing", "waiting", "fixed"].includes(p.fixing.state)));
+  const fixing = projects.filter((p) => p.fixing && !p.off);
   return {
     computers, projects, cards, history, unread, waiting, now,
     attention: cards.length,
     protectedCount: projects.filter((p) => p.protected).length,
     unguarded: projects.filter((p) => p.unguarded).length,
     off: offs.length,
+    fixable, fixing,
   };
 }
 
@@ -279,6 +288,14 @@ function homeView(m) {
     tile("Computers", m.computers.length, computersNote(m), "#computers"),
     tile("Projects", m.projects.length, `${m.protectedCount} fully protected`, "#projects"),
     tile("Switched off", m.off, m.off ? "listed below" : "every commit is checked", "#projects/off", m.off ? " offc" : ""))];
+  if (m.fixable.length && m.fixAll) {
+    const b = h("button", { class: "switchgo go-on", type: "button" }, WORDS.fixAll(m.fixable.length));
+    b.onclick = () => m.fixAll(m.fixable.map((p) => p.target), b);
+    out.push(h("section", { class: "sec fixall", "aria-label": "Fix all" }, b, h("p", { class: "body" }, WORDS.fixAllSay)));
+  }
+  if (m.fixing.length) out.push(h("section", { class: "sec", "aria-labelledby": "fixing" }, h("h2", { id: "fixing" }, "Fixing"),
+    h("div", { class: "list" }, m.fixing.map((p) => h("div", { class: "fixrow" }, h("strong", null, p.name),
+      h("span", { style: "color:#A8A8A4" }, ` on ${p.computer}: `), h("span", null, p.fixing.words))))));
   if (n) out.push(h("section", { class: "sec", "aria-labelledby": "att" }, h("h2", { id: "att" }, "Needs attention"),
     m.cards.map((c) => attentionCard(c, m.now))));
   if (!m.computers.length && !m.unread.length) out.push(h("p", { class: "intro" }, WORDS.noneYet));
@@ -445,6 +462,12 @@ export const WORDS = {
   notYetPill: "Not reported yet",
   // placeholders, awaiting owner (DEVIATIONS.md 2026-12-17): the off and on switch on each computer card
   offPill: "OFF",
+  fixAll: (n) => `Fix all ${n}`,
+  fixAllSay: "Ref4ree adds the missing GitHub checks and settings itself, on each computer, within 5 minutes. Then one "
+    + "touch in Approvals approves them all, and each computer commits and pushes them.",
+  confirmFix: (n) => `Let Ref4ree fix ${n} project${n === 1 ? "" : "s"} itself? Nothing is committed until you approve in Approvals.`,
+  fixPreparing: "Being prepared",
+  fixSent: "Sent. Each computer starts within 5 minutes; this page shows where each fix is.",
   projectOff: "OFF · not checked",
   projectOffLocal: "Ref4ree is switched off for this project: its commits are not checked",
   onPill: "ON · Checking",
