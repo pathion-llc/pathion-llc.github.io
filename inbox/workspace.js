@@ -119,13 +119,14 @@ export function minutesCards(minutes, now) {
 // per project and workflow, and Ref4ree's GitHub check switched off and on per project, the cost of each said at it.
 function checkRow(p, m) {
   const c = p.check;
-  if (!c) return h("p", { class: "body", style: "color:#A8A8A4" }, WORDS.checkUnread);
-  if (c.state === "none") return h("p", { class: "body", style: "color:#A8A8A4" }, WORDS.checkNone);
+  if (!c) return h("p", { class: "gnote" }, WORDS.checkUnread);
+  if (c.state === "none") return h("p", { class: "gnote" }, WORDS.checkNone);
   const on = c.state === "active";
-  const row = h("div", { class: "onrow", style: "flex-direction:column;align-items:stretch" },
-    h("span", { style: "font-size:14px;color:" + (on ? "#D6D6D2" : "#FF7A70") },
-      on ? WORDS.checkOn : c.off_by_owner ? WORDS.checkOffByYou(when(c.switched_at, m.now)) : WORDS.checkOffOutside),
-    h("span", { style: "font-size:13px;color:#A8A8A4;line-height:1.45" }, on ? WORDS.checkOffCost : WORDS.checkOnGain));
+  const row = h("div", { class: "gcheck" },
+    h("div", { class: "gstate" }, h("span", { class: "pill " + (on ? "p-ison" : "p-isoff") }, on ? WORDS.checkPillOn : WORDS.checkPillOff),
+      h("span", { class: "gsay" + (on ? "" : " goff") },
+        on ? WORDS.checkOn : c.off_by_owner ? WORDS.checkOffByYou(when(c.switched_at, m.now)) : WORDS.checkOffOutside)),
+    on ? null : h("p", { class: "gnote" }, WORDS.checkOnGain));
   if (m.githubSwitch) {
     const b = h("button", { class: "switchgo " + (on ? "go-off" : "go-on"), type: "button" }, on ? WORDS.checkTurnOff : WORDS.checkTurnOn);
     b.onclick = () => m.githubSwitch(p.repo, !on, b);
@@ -139,30 +140,61 @@ function checkRow(p, m) {
   return row;
 }
 
+// one project on the GitHub tab: its name and minutes large, a bar of its share of the month with Ref4ree's part in
+// amber, each workflow's minutes, and the switch with what it costs (owner, 2026-12-18: "easy to read, easy to
+// understand, easy functionality if a button needs to be pushed")
+function githubCard(p, m, all) {
+  const total = p.workflows.reduce((t, w) => t + w.minutes, 0), mine = ours(p);
+  const share = all ? Math.max(total ? 2 : 0, Math.round((100 * total) / all)) : 0;
+  const off = p.check && p.check.state !== "active" && p.check.state !== "none";
+  return h("article", { class: "comp gproj" + (off ? " isoff" : p.refused ? " silent" : "") },
+    p.refused ? h("div", { class: "offband", style: "background:#FFB020" }, WORDS.githubStopped) : null,
+    h("div", { class: "ghead" },
+      h("div", { class: "gname" }, h("h3", null, p.repo.split("/").pop()), h("span", { class: "gowner" }, p.repo),
+        p.private === null ? null : h("span", { class: "pill p-grey", style: "align-self:flex-start" }, p.private ? WORDS.private_ : WORDS.public_)),
+      h("div", { class: "gmins" }, h("b", null, n(total)), h("span", null, WORDS.minutesWord(total)))),
+    all && total ? h("div", { class: "gbar", role: "img", "aria-label": WORDS.shareSaid(share, n(mine)) },
+      h("div", { style: `width:${share}%` }, h("div", { class: "gours", style: `width:${total ? Math.round((100 * mine) / total) : 0}%` }))) : null,
+    p.workflows.length ? h("div", { class: "gflows" }, p.workflows.map((w) => h("div", { class: "gflow" + (w.name === "Ref4ree" ? " gref" : "") },
+      h("span", { class: "gdot" }), h("span", null, `${w.name}: ${n(w.minutes)} minute${w.minutes === 1 ? "" : "s"}, ${n(w.runs)} run${w.runs === 1 ? "" : "s"}`)))) : null,
+    p.private === false && total ? h("p", { class: "gnote" }, WORDS.publicFree) : null,
+    checkRow(p, m));
+}
+
 export function githubView(m) {
   const g = m.minutes;
   const out = [h("section", { class: "top" }, h("div", null, h("h1", { class: "big" }, "GitHub"),
     h("p", { class: "intro" }, WORDS.githubIntro)))];
   if (!g || !g.read || !Array.isArray(g.projects)) return [...out, h("p", { class: "intro" }, WORDS.githubUnread)];
   const total = (p) => p.workflows.reduce((t, w) => t + w.minutes, 0);
-  out.push(h("section", { class: "upd", "aria-labelledby": "mins" },
-    h("div", { style: "flex:999 1 420px;display:flex;flex-direction:column;gap:6px" },
-      h("h2", { id: "mins", style: "font-size:18px;font-weight:600" }, WORDS.githubUsed(n(g.used),
-        MONTHS[Number(g.month.slice(5, 7)) - 1] + " " + g.month.slice(0, 4))),
-      h("p", { class: "body" }, WORDS.githubPlan(n(g.included))),
-      g.complete ? null : h("p", { class: "body", style: "color:#FFB020" }, WORDS.githubReading))));
-  const shown = g.projects.filter((p) => p.workflows.length || (p.check && p.check.state !== "none"))
+  const priv = g.projects.filter((p) => p.private);
+  const ref = priv.reduce((t, p) => t + ours(p), 0), own = g.used - ref;
+  const checks = g.projects.filter((p) => p.check && p.check.state !== "none");
+  const offN = checks.filter((p) => p.check.state !== "active").length;
+  const month = MONTHS[Number(g.month.slice(5, 7)) - 1] + " " + g.month.slice(0, 4);
+  const over = g.used > g.included;
+  const tile = (label, count, small, cls) => h("div", { class: "card" + (cls || "") }, h("span", { class: "label" }, label),
+    h("span", { class: "n64" }, count), h("small", null, small));
+  out.push(h("section", { class: "summary", "aria-label": "GitHub minutes" },
+    h("div", { class: "panel " + (over ? "need" : "clear") },
+      h("span", { class: "label" }, WORDS.githubBig),
+      h("span", { class: "n88" }, n(g.used)),
+      h("span", { style: "font-size:17px;font-weight:700" }, WORDS.githubUsed(month)),
+      h("span", { style: "font-size:14px;font-weight:500;line-height:1.45" }, WORDS.githubPlan(n(g.included)), " ",
+        h("a", { href: "https://github.com/settings/billing", target: "_blank", rel: "noopener",
+          style: "color:inherit;font-weight:800" }, WORDS.githubBill))),
+    tile(WORDS.tileOurs, n(ref), WORDS.tileOursSmall(g.used ? Math.round((100 * ref) / g.used) : 0), " gtref"),
+    tile(WORDS.tileOwn, n(own), WORDS.tileOwnSmall),
+    tile(WORDS.tileChecks, `${checks.length - offN} on`, offN ? WORDS.tileChecksOff(offN) : WORDS.tileChecksAll, offN ? " offc" : "")));
+  if (!g.complete) out.push(h("p", { class: "body", style: "color:#FFB020" }, WORDS.githubReading));
+  const shown = g.projects.filter((p) => total(p) >= 10 || (p.check && p.check.state !== "none") || p.refused)
     .sort((a, b) => total(b) - total(a) || (a.repo < b.repo ? -1 : 1));
-  const cards = shown.map((p) => h("article", { class: "comp" + (p.check && p.check.state !== "active" && p.check.state !== "none" ? " isoff" : "") },
-    h("div", { class: "ch" }, h("h3", null, p.repo), h("div", { style: "flex:1 1 auto" }),
-      p.private === null ? null : h("span", { class: "pill p-grey" }, p.private ? WORDS.private_ : WORDS.public_)),
-    h("p", { class: "body" }, WORDS.projectMinutes(n(total(p)), p.private)),
-    p.workflows.length ? h("pre", { class: "ids", style: "white-space:pre-wrap;overflow-x:auto" }, spentOn(p)) : null,
-    checkRow(p, m)));
-  out.push(cards.length ? h("section", { class: "cards", "aria-label": "Projects on GitHub" }, cards)
-    : h("p", { class: "intro" }, WORDS.githubNothing));
-  const quiet = g.projects.filter((p) => !shown.includes(p)).map((p) => p.repo);
-  if (quiet.length) out.push(h("p", { class: "body", style: "color:#A8A8A4" }, WORDS.githubQuiet(quiet.join(", "))));
+  const top = shown.length ? total(shown[0]) : 0;
+  out.push(h("section", { class: "sec", "aria-labelledby": "went" }, h("h2", { id: "went" }, WORDS.githubWent),
+    h("p", { class: "body", style: "color:#A8A8A4;margin-top:-6px" }, WORDS.githubWentSay),
+    shown.length ? h("div", { class: "cards" }, shown.map((p) => githubCard(p, m, top))) : h("p", { class: "intro" }, WORDS.githubNothing)));
+  const quiet = g.projects.filter((p) => !shown.includes(p)).map((p) => p.repo.split("/").pop() + (total(p) ? ` (${n(total(p))})` : ""));
+  if (quiet.length) out.push(h("p", { class: "gnote" }, WORDS.githubQuiet(quiet.join(", "))));
   return out;
 }
 
@@ -580,26 +612,42 @@ export const WORDS = {
   // the GitHub tab: placeholders, awaiting owner (DEVIATIONS.md 2026-12-18)
   githubIntro: "What uses your GitHub minutes this month, and Ref4ree's GitHub check on each project.",
   githubUnread: "Nothing read from GitHub yet. Ref4ree's GitHub App reads your projects' runs within minutes of being installed.",
-  githubUsed: (used, month) => `${used} minutes used on your private projects in ${month}`,
-  githubPlan: (included) => `Ref4ree cannot see your GitHub plan or bill. GitHub Free includes ${included} minutes a month`
-    + " for private projects; paid plans include more, and GitHub charges for the rest. Your bill: GitHub, Settings,"
-    + " Billing and licensing.",
+  githubBig: "GitHub minutes",
+  githubUsed: (month) => `minutes used on your private projects in ${month}`,
+  githubPlan: (included) => `GitHub Free includes ${included} a month; paid plans more, and GitHub charges for the rest.`
+    + " Ref4ree cannot see your plan or bill.",
+  githubBill: "See your GitHub bill",
+  tileOurs: "Ref4ree's check",
+  tileOursSmall: (pct) => `${pct}% of your minutes`,
+  tileOwn: "Your own workflows",
+  tileOwnSmall: "builds, releases and the rest",
+  tileChecks: "Ref4ree on GitHub",
+  tileChecksAll: "every Ref4ree check is on",
+  tileChecksOff: (k) => `${k} switched off: pushes there are not checked`,
+  githubWent: "Where the minutes went",
+  githubWentSay: "Biggest first. The amber part of each bar is Ref4ree's GitHub check: it checks every push again on GitHub,"
+    + " where an AI builder cannot reach it. Turning it off for a project stops its minutes, but a commit that skipped"
+    + " Ref4ree on a computer (for example an AI builder using --no-verify) is then not caught. Commits made through Ref4ree"
+    + " on your computers are still checked.",
+  githubStopped: "GitHub has stopped running checks on this project",
+  minutesWord: (k) => (k === 1 ? "minute" : "minutes"),
+  shareSaid: (pct, mine) => `${pct}% of this month's minutes; Ref4ree's check ${mine} of them`,
+  publicFree: "A public project's minutes are free.",
+  checkPillOn: "ON",
+  checkPillOff: "OFF",
   githubReading: "Still reading some projects from GitHub. The numbers fill in within minutes.",
   githubNothing: "No project used GitHub minutes this month.",
-  githubQuiet: (names) => `No minutes this month and no Ref4ree check on GitHub: ${names}.`,
+  githubQuiet: (names) => `Little or nothing used this month, and no Ref4ree check on GitHub: ${names}.`,
   private_: "Private",
   public_: "Public",
-  projectMinutes: (mins, priv) => `${mins} minutes this month` + (priv === false ? ". A public project's minutes are free." : "."),
   checkUnread: "Ref4ree's GitHub check: not read from GitHub yet.",
   checkNone: "This project has no Ref4ree check on GitHub.",
-  checkOn: "Ref4ree's GitHub check is on: every push is checked again on GitHub, where an AI builder cannot reach it.",
-  checkOffCost: "Turning it off stops its GitHub minutes. But a commit that skipped Ref4ree on a computer, for example"
-    + " an AI builder using --no-verify, is then not caught. Commits made through Ref4ree on your computers are still checked.",
-  checkOffByYou: (at) => `Ref4ree's GitHub check is off: you turned it off ${at}. Pushes are not checked on GitHub.`,
-  checkOffOutside: "Ref4ree's GitHub check is off: it was switched off on GitHub itself, not by you here. Pushes are not checked on GitHub.",
+  checkOn: "Every push is checked again on GitHub.",
+  checkOffByYou: (at) => `You turned it off ${at}. Pushes are not checked on GitHub.`,
+  checkOffOutside: "Switched off on GitHub itself, not by you here. Pushes are not checked on GitHub.",
   checkOnGain: "Turned back on, every push is checked on GitHub again, and it uses GitHub minutes again.",
-  checkTurnOff: "Turn off Ref4ree's GitHub check",
-  checkTurnOn: "Turn Ref4ree's GitHub check back on",
+  checkTurnOff: "Turn off GitHub check",
+  checkTurnOn: "Turn GitHub check back on",
   checkKeepOff: "Keep it off",
   confirmCheckOff: (repo) => `Turn off Ref4ree's GitHub check for ${repo}? It stops using GitHub minutes, but a commit `
     + "that skipped Ref4ree on a computer is then not caught on GitHub.",
