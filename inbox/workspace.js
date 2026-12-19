@@ -117,16 +117,58 @@ export function minutesCards(minutes, now) {
   // GitHub would not start for billing is the card above, not this one
   for (const p of minutes.projects) {
     if (!checkFailed(p)) continue;
-    const r = p.last_run;
-    cards.push([["chip", "GitHub check"], ["h3", `${p.repo}: Ref4ree's GitHub check failed on the last push`],
+    const r = p.last_run, why = failedWhy(p);
+    cards.push([["chip", "GitHub check"], ["h3", why.h3],
       ["where", r.title ? `Push: ${r.title}, ${when(r.at, now)}` : `Ran ${when(r.at, now)}`],
-      ["p", `Ref4ree's check on GitHub judged the last push to ${p.repo}, and it did not pass: a commit in it was`
-        + " refused, or the project's tests failed on GitHub. Until a push passes, GitHub shows that project's latest"
-        + " work as failing. Commits on your computers are still checked by Ref4ree."],
-      ["fixline", "Fix: open the check on GitHub to see what it refused, then fix that and push again."],
+      ["p", why.p + " Until a push passes, GitHub shows that project's latest work as failing. Commits on your"
+        + " computers are still checked by Ref4ree."],
+      ["fixline", why.fix],
       ["link", r.url, WORDS.checkFailedOpen]]);
   }
   return cards;
+}
+
+// What the failed-check card says, from why GitHub's record says it failed (PLAN.md 2026-12-18, "A failed check says
+// why"): every card said "a commit was refused, or the tests failed", which was wrong for most (PRESSURE_TEST 456)
+export function failedWhy(p) {
+  const r = p.last_run, repo = p.repo, why = String(r.why || "");
+  if (r.kind === "not_started") return {
+    h3: `${repo}: GitHub did not run Ref4ree's check on the last push`,
+    p: `GitHub stopped the check before it started, so the push was not judged. GitHub said: "${why}"`,
+    fix: /budget|spending limit|payments|billing/i.test(why)
+      ? "Fix: on GitHub, Settings, Billing and licensing: raise the Actions budget or spending limit, then push again."
+      : "Fix: open it on GitHub to see why GitHub did not start it, then push again." };
+  if (r.kind === "fetch") return {
+    h3: `${repo}: Ref4ree's GitHub check could not start`,
+    p: `This project has an old copy of Ref4ree's GitHub check. It fetches Ref4ree from a place GitHub cannot reach`
+      + ` (GitHub said: "${why}"), so the push was not judged.`,
+    fix: "Fix: tap Fix all on Home. Ref4ree replaces the old check with the current one on the computer that has this"
+      + " project; you approve it once in Approvals, and it is pushed." };
+  if (r.kind === "licence") return {
+    h3: `${repo}: Ref4ree on GitHub has no licence for this project`,
+    p: "Ref4ree on GitHub would not judge the push, because it has no valid licence for this project: "
+      + why.replace(/^.*no valid licen[cs]e:\s*/, "").replace(/\s*Ask Ref4ree's owner.*$/, ""),
+    fix: "Fix: tap Fix all on Home. Ref4ree gives the project's GitHub check a licence of its own from your account, and"
+      + " the next push is judged." };
+  if (r.kind === "tests") {
+    const m = why.match(/(\d+) of (\d+) test files? fail/);
+    const names = (why.split(": ").slice(1).join(": ") || "").split("; ").map((x) => x.replace(/\s*\(.*$/, "")).filter(Boolean);
+    return {
+      h3: `${repo}: the project's own tests fail on GitHub`,
+      p: "No commit was refused. " + (m ? `At the pushed commit, ${m[1]} of the project's ${m[2]} test files fail on GitHub`
+        : "Some of the project's tests fail on GitHub") + (names.length ? `, for example ${names.slice(0, 3).join(", ")}` : "")
+        + ". Some may need things only your computers have, such as a browser or a live website.",
+      fix: "Fix: the project's builder makes those tests pass on GitHub, then pushes again." };
+  }
+  if (r.kind === "refused") return {
+    h3: `${repo}: Ref4ree refused a commit in the last push`,
+    p: `Ref4ree's check on GitHub refused a commit in the last push. It said: "${why}"`,
+    fix: "Fix: the project's builder fixes that commit, then pushes again." };
+  return {
+    h3: `${repo}: Ref4ree's GitHub check failed on the last push`,
+    p: why ? `Ref4ree's check on GitHub did not pass. GitHub said: "${why}"`
+      : "Ref4ree's check on GitHub did not pass, and GitHub has not yet said why.",
+    fix: "Fix: open the check on GitHub to see what failed, then fix that and push again." };
 }
 
 // Ref4ree's check ran on the last push and did not pass; a run GitHub would not start for billing is told apart
@@ -181,7 +223,7 @@ function githubCard(p, m, all) {
     p.workflows.length ? h("div", { class: "gflows" }, p.workflows.map((w) => h("div", { class: "gflow" + (w.name === "Ref4ree" ? " gref" : "") },
       h("span", { class: "gdot" }), h("span", null, `${w.name}: ${n(w.minutes)} minute${w.minutes === 1 ? "" : "s"}, ${n(w.runs)} run${w.runs === 1 ? "" : "s"}`)))) : null,
     p.private === false && total ? h("p", { class: "gnote" }, WORDS.publicFree) : null,
-    checkFailed(p) ? h("div", { class: "gfail" }, h("span", { class: "gsay goff" }, WORDS.checkFailedSay(when(p.last_run.at, m.now))),
+    checkFailed(p) ? h("div", { class: "gfail" }, h("span", { class: "gsay goff" }, WORDS.checkFailedSay(when(p.last_run.at, m.now), failedWhy(p).h3.slice(p.repo.length + 2))),
       /^https:\/\/github\.com\//.test(p.last_run.url)
         ? h("a", { class: "golink", href: p.last_run.url, target: "_blank", rel: "noopener" }, WORDS.checkFailedOpen) : null) : null,
     checkRow(p, m));
@@ -653,7 +695,7 @@ export const WORDS = {
   tileChecksAll: "every Ref4ree check is on",
   tileChecksOff: (k) => `${k} switched off: pushes there are not checked`,
   githubWent: "Where the minutes went",
-  checkFailedSay: (ago) => `Ref4ree's check failed on the last push (${ago}).`,
+  checkFailedSay: (ago, what) => `${what ? what[0].toUpperCase() + what.slice(1) : "Ref4ree's check failed on the last push"} (${ago}).`,
   checkFailedOpen: "See what failed on GitHub",
   githubWentSay: "Biggest first. The amber part of each bar is Ref4ree's GitHub check: it checks every push again on GitHub,"
     + " where an AI builder cannot reach it. Turning it off for a project stops its minutes, but a commit that skipped"
