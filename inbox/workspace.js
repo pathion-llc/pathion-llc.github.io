@@ -281,6 +281,9 @@ export function switchedOff(switched, now, projects = false) {
   return off;
 }
 
+// what leaves the "Fixing" list on Home: the one place to change it (proposed decision, awaiting owner, 2026-12-20)
+export const FIXING_HIDES = ["fixed"];
+
 export function workspaceModel(opened, linked, now, switched = null, fixList = null, minutes = null) {
   const computers = [], projects = [], cards = [], history = [], unread = [];
   const off = switchedOff(switched, now), offProjects = switchedOff(switched, now, true);
@@ -334,7 +337,9 @@ export function workspaceModel(opened, linked, now, switched = null, fixList = n
   for (const p of projects) if (!p.fixing && asked.has(p.target) && p.fixable) p.fixing = { state: "preparing", words: WORDS.fixPreparing };
   const fixable = projects.filter((p) => p.fixable && !p.off && !p.stale && typeof p.target === "string"
     && !(p.fixing && ["preparing", "waiting", "fixed"].includes(p.fixing.state)));
-  const fixing = projects.filter((p) => p.fixing && !p.off);
+  // "Fixing" lists only what is still under way: a finished fix leaves it (found 2026-12-20 by the owner: every
+  // finished project stayed there saying "Fixed"; PRESSURE_TEST 481). Proposed decision, awaiting owner: DEVIATIONS.md
+  const fixing = projects.filter((p) => p.fixing && !p.off && !FIXING_HIDES.includes(p.fixing.state));
   return {
     computers, projects, cards, history, unread, waiting, now, minutes,
     attention: cards.length,
