@@ -123,6 +123,7 @@ export function minutesCards(minutes, now) {
       ["p", why.p + " Until a push passes, GitHub shows that project's latest work as failing. Commits on your"
         + " computers are still checked by Ref4ree."],
       ["fixline", why.fix],
+      ...(why.builder ? [["builder", why.builder]] : []),
       ["link", r.url, WORDS.checkFailedOpen]]);
   }
   return cards;
@@ -158,12 +159,19 @@ export function failedWhy(p) {
       p: "No commit was refused. " + (m ? `At the pushed commit, ${m[1]} of the project's ${m[2]} test files fail on GitHub`
         : "Some of the project's tests fail on GitHub") + (names.length ? `, for example ${names.slice(0, 3).join(", ")}` : "")
         + ". Some may need things only your computers have, such as a browser or a live website.",
-      fix: "Fix: the project's builder makes those tests pass on GitHub, then pushes again." };
+      fix: "Fix: the project's builder makes those tests pass on GitHub, then pushes again.",
+      builder: `Ref4ree's GitHub check fails on ${repo}` + (r.url ? ` (${r.url})` : "") + `: ${why}. Make those tests pass`
+        + " on GitHub: install what they need in the check's PROJECT SETUP, or, for a test that only works on your"
+        + " computer, take it out of \"tests\" in .ref4ree.json with a one-line reason. Commit through Ref4ree, push, and"
+        + " confirm the GitHub run passes." };
   }
   if (r.kind === "refused") return {
     h3: `${repo}: Ref4ree refused a commit in the last push`,
     p: `Ref4ree's check on GitHub refused a commit in the last push. It said: "${why}"`,
-    fix: "Fix: the project's builder fixes that commit, then pushes again." };
+    fix: "Fix: the project's builder fixes that commit, then pushes again.",
+    builder: `Ref4ree's GitHub check refused a commit on ${repo}` + (r.url ? ` (${r.url})` : "") + `: ${why}. Fix that`
+      + " commit so Ref4ree allows it, never claiming an approval the owner has not given on his device. Commit through"
+      + " Ref4ree, push, and confirm the GitHub run passes." };
   return {
     h3: `${repo}: Ref4ree's GitHub check failed on the last push`,
     p: why ? `Ref4ree's check on GitHub did not pass. GitHub said: "${why}"`
@@ -335,6 +343,14 @@ export function workspaceModel(opened, linked, now, switched = null, fixList = n
   // says where it is (found 2026-12-17 testing "Fix all": the button stayed until the next report)
   const asked = new Set(fixList && Array.isArray(fixList.fix) ? fixList.fix : []);
   for (const p of projects) if (!p.fixing && asked.has(p.target) && p.fixable) p.fixing = { state: "preparing", words: WORDS.fixPreparing };
+  // a fix is never "Fixed" while the check it put on GitHub fails there (found 2026-12-20 on moeshun: "Fixed" under
+  // Fixing, its failed check a card further down; PRESSURE_TEST 483)
+  const runs = new Map((minutes && minutes.read && Array.isArray(minutes.projects) ? minutes.projects : [])
+    .map((g) => [String(g.repo || "").toLowerCase(), g]));
+  for (const p of projects) {
+    const g = p.fixing && p.fixing.state === "fixed" && typeof p.repo === "string" && runs.get(p.repo.toLowerCase());
+    if (g && checkFailed(g)) p.fixing = { state: "check_failing", words: WORDS.fixCheckFailing };
+  }
   const fixable = projects.filter((p) => p.fixable && !p.off && !p.stale && typeof p.target === "string"
     && !(p.fixing && ["preparing", "waiting", "fixed"].includes(p.fixing.state)));
   // "Fixing" lists only what is still under way: a finished fix leaves it (found 2026-12-20 by the owner: every
@@ -465,6 +481,8 @@ function attentionCard(card, now) {
     else if (kind === "pre") mid.push(h("pre", { class: "ids", style: "white-space:pre-wrap;overflow-x:auto;max-height:420px;overflow-y:auto" }, said));
     else if (kind === "fixline") side.push(h("span", { class: "fixline" }, said));
     else if (kind === "cmd") side.push(...command(said, "Copy the command"));
+    // the words for the project's builder, copied with one tap (PRESSURE_TEST 482)
+    else if (kind === "builder") side.push(...command(said, "Copy for your builder"));
     else if (kind === "after") side.push(h("span", { class: "after" }, said));
     else if (kind === "link" && /^https:\/\/github\.com\//.test(text))
       side.push(h("a", { class: "golink", href: text, target: "_blank", rel: "noopener" }, parts[i][2]));
@@ -668,6 +686,7 @@ export const WORDS = {
     + "touch in Approvals approves them all, and each computer commits and pushes them.",
   confirmFix: (n) => `Let Ref4ree fix ${n} project${n === 1 ? "" : "s"} itself? Nothing is committed until you approve in Approvals.`,
   fixPreparing: "Being prepared",
+  fixCheckFailing: "Its check is on GitHub but did not pass there: see its card",
   fixSent: "Sent. Each computer starts within 5 minutes; this page shows where each fix is.",
   projectOff: "OFF · not checked",
   projectOffLocal: "Ref4ree is switched off for this project: its commits are not checked",
