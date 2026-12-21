@@ -144,6 +144,7 @@ footer b{color:#D6D6D2;font-weight:600}
 <script src="../inbox/changes.js"></script>
 <script src="../inbox/ask.js"></script>
 <script src="../inbox/once.js"></script>
+<script src="../inbox/keys.js"></script>
 <script>
 "use strict";
 var WORDS = "Ref4ree test approval: this is not a real change.";
@@ -213,13 +214,9 @@ async function realApproval(what) {
   $("yes").onclick = ref4reeOnce($("yes"), "Approved", async function (done) {
     $("yesResult").textContent = "";
     try {
-      var g = await navigator.credentials.get({ publicKey: {
-        rpId: location.hostname,
-        challenge: await sha(enc.encode("ref4ree " + purpose + "\n" + what.project + "\n" + what.key + "\n" + h + "\n")),
-        userVerification: "required"
-      } });
-      $("realCode").value = JSON.stringify({ key: what.key, h: h, authData: b64(g.response.authenticatorData),
-        clientData: b64(g.response.clientDataJSON), signature: b64(g.response.signature) });
+      var a = await ref4reeTouch(await sha(enc.encode("ref4ree " + purpose + "\n" + what.project + "\n" + what.key + "\n" + h + "\n")), [what],
+        function (ask) { return navigator.credentials.get(ask); });
+      $("realCode").value = JSON.stringify({ key: what.key, h: h, authData: a.authData, clientData: a.clientData, signature: a.signature });
       done();
       $("realBack").hidden = false;
       if (what.box) { sendable(what.box); if (what.carry === true) { await carry(what.box); } } else { say("yesResult", "Approved. Send the code below to your builder.", true); }
@@ -355,6 +352,8 @@ function testPage() {
         user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "Ref4ree approver", displayName: "Ref4ree approver" },
         challenge: crypto.getRandomValues(new Uint8Array(32)),
         pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        // a device that already holds a trusted passkey is never given a second, which looks just like it (493)
+        excludeCredentials: ref4reeRemembered().concat(REF4REE_LISTED).map(function (k) { return { type: "public-key", id: ref4reeBytes(k.id) }; }),
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
         attestation: "none"
       } });
