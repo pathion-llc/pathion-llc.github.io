@@ -159,6 +159,7 @@ footer b{color:#D6D6D2;font-weight:600}
 <script src="changes.js"></script>
 <script src="ask.js"></script>
 <script src="once.js"></script>
+<script src="keys.js"></script>
 <script type="module">
 import * as inbox from "./inbox.js";
 
@@ -191,10 +192,7 @@ const call = (path, body) => fetch(SERVICE + path, { method: body ? "POST" : "GE
 // this device's reading key, kept in the browser (inbox.js kept, shared with the workspace page)
 const kept = inbox.kept;
 
-async function touch(challenge) {
-  const g = await navigator.credentials.get({ publicKey: { rpId: location.hostname, challenge, userVerification: "required" } });
-  return { authData: inbox.b64(g.response.authenticatorData), clientData: inbox.b64(g.response.clientDataJSON), signature: inbox.b64(g.response.signature) };
-}
+const touch = (challenge, whats) => ref4reeTouch(challenge, whats);      // only a passkey Ref4ree trusts (keys.js)
 
 async function setUp(done) {
   try {
@@ -465,7 +463,7 @@ const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
     if (mine.length || switches.length) {
       // a project's asks and his switches: one list, one touch, all of them (A34)
       const list = await inbox.listOf([...mine, ...switches]);
-      signs.push({ text: list.text, sent: async (assertion) => {
+      signs.push({ text: list.text, whats: [...mine, ...switches], sent: async (assertion) => {
         const all = inbox.codes(list, assertion);
         let took = 0;
         const own = all.filter((c) => mine.some((w) => w.number === c.number));
@@ -490,7 +488,7 @@ const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
       // a release, a licence or a new device: signed on its own, as the approval page signs it, and sent to the box
       // the builder's command waits on; then his inbox is told, as the approval page tells it
       const h = await inbox.itemHash(what);
-      signs.push({ text: inbox.askText(what, h), sent: async (assertion) => {
+      signs.push({ text: inbox.askText(what, h), whats: [what], sent: async (assertion) => {
         const r = await fetch(MAILBOX + "/box/" + encodeURIComponent(what.number), { method: "PUT",
           headers: { "Content-Type": "text/plain" }, body: inbox.askCode(what, h, assertion) });
         if (!r.ok) throw new Error("the mailbox answered " + r.status);
@@ -501,7 +499,7 @@ const approveTicked = ref4reeOnce($("approveGo"), "Approved", async () => {
       } });
     }
     let took = 0;
-    for (const sign of signs) { took += await sign.sent(await touch(await crypto.subtle.digest("SHA-256", sign.text))); }
+    for (const sign of signs) { took += await sign.sent(await touch(await crypto.subtle.digest("SHA-256", sign.text), sign.whats)); }
     // what was taken, not what was ticked: one answered meanwhile on another device is said so (PRESSURE_TEST 396)
     const already = ticked.length - took;
     say("approveResult", already > 0
