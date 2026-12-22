@@ -78,22 +78,30 @@ self.addEventListener("push", (event) => {
   let data = null;
   try { data = event.data ? event.data.json() : null; } catch { data = null; }
   const { title, options } = noticeShown(data);
-  event.waitUntil((async () => {
-    await setBadge(badgeOf(data));
-    if (!(await wanted(data, options.tag))) return;
-    // a request sent once more because this device never said it showed it: when it did show it after all, the new
-    // one takes its place quietly, so he never sees the same request twice (found 2026-12-17 on his iPhone, which
-    // said "shown" late and so got every request twice). A phone must still show one for each notice it takes.
-    let before = [];
-    if (data && data.resend === true) {
-      try { before = await self.registration.getNotifications({ tag: options.tag }); } catch { before = []; }
-      if (before.length) Object.assign(options, { silent: true, renotify: false });
-    }
-    await self.registration.showNotification(title, options);
-    for (const old of before) { try { old.close(); } catch { /* it is replaced by the one just shown */ } }
-    await sayShown(data);
-  })());
+  // one at a time: a phone that wakes hands over every notice it held at once, and two for the same request, each
+  // looking before the other had shown, both alerted him (PRESSURE_TEST 537)
+  const showing = turn.then(() => showIt(data, title, options));
+  turn = showing.catch(() => {});
+  event.waitUntil(showing.then((shown) => shown && sayShown(data)));
 });
+
+let turn = Promise.resolve();
+
+async function showIt(data, title, options) {
+  await setBadge(badgeOf(data));
+  if (!(await wanted(data, options.tag))) return false;
+  // a request sent once more because this device never said it showed it: when it did show it after all, the new
+  // one takes its place quietly, so he never sees the same request twice (found 2026-12-17 on his iPhone, which
+  // said "shown" late and so got every request twice). A phone must still show one for each notice it takes.
+  let before = [];
+  if (data && data.resend === true) {
+    try { before = await self.registration.getNotifications({ tag: options.tag }); } catch { before = []; }
+    if (before.length) Object.assign(options, { silent: true, renotify: false });
+  }
+  await self.registration.showNotification(title, options);
+  for (const old of before) { try { old.close(); } catch { /* it is replaced by the one just shown */ } }
+  return true;
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
