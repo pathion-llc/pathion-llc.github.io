@@ -133,6 +133,13 @@ export function minutesCards(minutes, now) {
 // why"): every card said "a commit was refused, or the tests failed", which was wrong for most (PRESSURE_TEST 456)
 export function failedWhy(p) {
   const r = p.last_run, repo = p.repo, why = String(r.why || "");
+  if (r.kind === "not_started" && !why) return {
+    h3: `${repo}: GitHub did not run Ref4ree's check on the last push`,
+    p: "GitHub stopped the check before it started, so the push was not judged. No commit was refused, and there is"
+      + " nothing to approve. GitHub does not let Ref4ree read why. The usual reason is that the month's Actions budget"
+      + " is used up.",
+    fix: "Fix: on GitHub, Settings, Billing and licensing, Budgets and alerts: if the Actions budget is used up, raise"
+      + " it. Then open the check on GitHub and tap Re-run all jobs." };
   if (r.kind === "not_started") return {
     h3: `${repo}: GitHub did not run Ref4ree's check on the last push`,
     p: `GitHub stopped the check before it started, so the push was not judged. GitHub said: "${why}"`,
